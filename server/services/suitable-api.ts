@@ -94,6 +94,8 @@ export interface ApiOrderStatus {
   status: string;
   statusCode?: number;
   total?: number;
+  /** Siparişin kazandırdığı sadakat puanı (sipariş açılınca birkaç saniye içinde yazılır); telefon ya da sadakat programı yoksa null */
+  earnedPoints?: number | null;
 }
 
 export interface ApiStoreInfo {

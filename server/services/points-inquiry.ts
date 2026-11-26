@@ -62,6 +62,22 @@ export function walletText(c: ApiCustomer, name?: string | null): string {
   return lines.join("\n");
 }
 
+/**
+ * Teslim mesajına eklenecek puan satırı: siparişin kazandırdığı puan (Suitable `earnedPoints`) ve güncel bakiye.
+ * Kazanılan bilinmiyorsa yalnız bakiye; ikisi de yoksa boş (satır eklenmez).
+ */
+export function deliveryPointsLine(earned: number | null | undefined, loyalty: ApiCustomer["loyalty"]): string {
+  const value = loyalty?.pointValue ?? 0;
+  const balance = loyalty?.points ?? 0;
+  const withTl = (n: number) => (value > 0 ? `${num(n)} puan (${money(n * value)})` : `${num(n)} puan`);
+  const canUse = value > 0 && (loyalty?.redeemablePoints ?? 0) > 0;
+  const lines: string[] = [];
+  if (earned && earned > 0) lines.push(`🎁 Bu siparişinizden ${withTl(earned)} kazandınız.`);
+  if (balance > 0) lines.push(`⭐ Toplam puanınız: ${withTl(balance)}.`);
+  if (lines.length && canUse) lines.push("Bir sonraki siparişinizde kullanabilirsiniz.");
+  return lines.join("\n");
+}
+
 export const NOT_FOUND_TEXT = "Bu numarayla henüz bir müşteri kaydınız görünmüyor. İlk siparişinizden sonra puanınızı buradan sorabilirsiniz. 🙂";
 export const UNAVAILABLE_TEXT = "Puan bilginize şu an ulaşamıyorum. Biraz sonra tekrar yazar mısınız?";
 

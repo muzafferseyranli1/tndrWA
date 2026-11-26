@@ -5,7 +5,10 @@ import type { Messenger } from "./messenger";
 import { applyPosEvents, markPosEntered, setPosAlert, type PosEvent } from "./pos-tracking";
 import { apiPayment, apiPhone, buildApiLines, buildApiOrder, menuToSnapshot, SuitableApiError, SuitableClient, type ApiCustomer, type ApiEvaluateResult, type ApiMenu, type ApiOrderLine, type ApiSelection } from "./suitable-api";
 import { addressKey } from "./addresses";
-import type { WalletResult } from "./points-inquiry";
+import { addrOf } from "./messenger";
+import { recordOutbound } from "./outbound";
+import { formatTRY } from "../../shared/money";
+import { deliveryPointsLine, type WalletResult } from "./points-inquiry";
 import { emptyOffer, hasSelection, offerFromCustomer, offerIsEmpty, parseLoyalty, selectionSummary, serializeLoyalty, type LoyaltyOffer, type LoyaltyState } from "./loyalty";
 import { joinAddress } from "./customer-import";
 import type { DiscountResult } from "../../shared/campaigns";
@@ -347,6 +350,17 @@ export class SuitableSync {
     }
   }
 
+  /** Gönderim anında kupon/puan kullanılamadı: müşteriye indirimsiz (yalnız kampanyalı) ödenecek tutar bildirilir. */
+  private async notifyLoyaltyDropped(orderId: number): Promise<void> {
+    const order = await this.db.order.findUnique({ where: { id: orderId }, include: { brand: true, customer: true } });
+    if (!order || !this.cloud) return;
+    const to = addrOf(order.brand, order.customer, order.channel);
+    if (!to || !(this.cloud.can?.(to[0]) ?? true)) return;
+    const body = `Seçtiğiniz kupon/puan şu an kullanılamadı, puanınız harcanmadı. Siparişiniz (No: ${order.id}) bu indirim olmadan işleme alınıyor.\nÖdenecek tutar: ${formatTRY(order.totalKurus - order.discountKurus)}`;
+    const id = await this.cloud.sendText(...to, body);
+    await recordOutbound(this.db, { brandId: order.brandId, customerId: order.customerId, type: "text", body, waMessageId: id, orderId: order.id, channel: order.channel });
+  }
+
   /** Kupon/puan seçimini siparişten kaldırır (geçersiz çıktığında) ve geçmişe not düşer. */
   private async dropLoyalty(orderId: number, note: string): Promise<void> {
     const o = await this.db.order.findUnique({ where: { id: orderId }, select: { loyaltyJson: true } });
@@ -457,6 +471,25 @@ export class SuitableSync {
   }
 
   private customersBlockedUntil = 0;
+
+  /**
+   * Teslim mesajı için puan satırı: siparişin kazandırdığı puan (GET /v1/orders/<id> `earnedPoints`; teslimde kesinleşmiş olur) ve müşterinin güncel bakiyesi.
+   * Siparişi biz Suitable'a yazmadıysak ya da sorgu yapılamazsa boş döner (teslim mesajı puansız gider). Kısa zaman aşımı: webhook yanıtını bekletmesin.
+   */
+  async deliveryPointsText(orderId: number, timeoutMs = 3500): Promise<string> {
+    try {
+      if (!this.cfg || (await getWriteMode(this.db, this.cfg)) !== "api") return "";
+      const order = await this.db.order.findUnique({ where: { id: orderId }, include: { brand: true, customer: true } });
+      const store = order ? this.storeOf(order.brand) : null;
+      if (!order?.suitableId || !store) return "";
+      const limit = <T>(p: Promise<T>) => Promise.race([p, new Promise<null>((res) => setTimeout(() => res(null), timeoutMs).unref?.())]).catch(() => null);
+      const [status, customer] = await Promise.all([limit(this.api().getOrder(order.suitableId)), order.customer.waId ? limit(this.api().getCustomer(store, order.customer.waId)) : Promise.resolve(null)]);
+      return deliveryPointsLine(status?.earnedPoints, customer?.loyalty);
+    } catch (err) {
+      logger.warn({ orderId, err: (err as Error).message }, "Teslim mesajı için puan bilgisi alınamadı");
+      return "";
+    }
+  }
 
   /** "Puanım" sorusu: markanın işletmesinde bu numaranın sadakat durumu. API yöntemi kapalıysa `off`. Sonuç saklanmaz. */
   async customerWallet(brandId: number, waId: string | null, timeoutMs = 6000): Promise<WalletResult> {
@@ -591,6 +624,8 @@ export class SuitableSync {
             const gone = loyaltyState?.discountKurus ?? 0;
             await this.dropLoyalty(order.id, `Kupon/puan kullanımı geçersiz çıktı (${e.message.slice(0, 120)}); sipariş bu indirim olmadan gönderiliyor`);
             await this.db.order.update({ where: { id: order.id }, data: { discountKurus: Math.max(0, order.discountKurus - gone) } });
+            // Müşteri indirimli tutarı görmüştü: yeni tutar bildirilmeli (sonraki gönderimde "kampanya uygulandı" mesajı bunu kapsamaz)
+            await this.notifyLoyaltyDropped(order.id).catch((err: Error) => logger.warn({ orderId: order.id, err: err.message }, "Kupon/puan düşme bildirimi gönderilemedi"));
             return false;
           }
           if (e instanceof SuitableApiError && e.code === "product_unavailable") {

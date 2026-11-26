@@ -52,6 +52,7 @@ import { ensureDefaultPaymentTypes } from "./services/payment";
 import { sendWelcomeIfNeeded } from "./services/chat";
 import { cancelMoreCategories, handleMenuReply } from "./services/menu-message";
 import { setCartChangedHook } from "./services/order-edit";
+import { setDeliveryPointsProvider } from "./services/order-messages";
 import { handlePointsInquiry, setWalletLookup } from "./services/points-inquiry";
 import { WahaClient } from "./services/waha";
 import { WhatsappCloudClient } from "./services/whatsapp-cloud";
@@ -113,6 +114,7 @@ async function main() {
   setApiDiscountProvider((orderId) => suitableSync.evaluateOrder(orderId));
   setCustomerLookup((orderId) => suitableSync.lookupCustomer(orderId));
   setWalletLookup((brandId, waId) => suitableSync.customerWallet(brandId, waId));
+  setDeliveryPointsProvider((orderId) => suitableSync.deliveryPointsText(orderId));
   // Sepet değişince (ürün ekleme/çıkarma, ek sepet) POS'a yazılmış sipariş PATCH ile güncellenir
   setCartChangedHook((orderId) => suitableSync.scheduleOrderUpdate(orderId));
   // Kupon/puan/hediye hakkı (loyalty:redeem): numara platform tarafından doğrulanmış müşterilere (WhatsApp; Telegram'da kişi kartı gönderenle aynı) sipariş sonunda sorulur

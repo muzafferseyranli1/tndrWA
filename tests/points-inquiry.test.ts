@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isPointsQuestion, walletText } from "../server/services/points-inquiry";
+import { deliveryPointsLine, isPointsQuestion, walletText } from "../server/services/points-inquiry";
 
 describe("puan sorusu algılama", () => {
   it("müşterinin puan soruları tanınır", () => {
@@ -54,5 +54,24 @@ describe("puan yanıtı metni", () => {
   it("puanı ve hakkı olmayan ya da sadakat kaydı olmayan müşteriye bilgi mesajı", () => {
     assert.match(walletText({ loyalty: null }, "Ali"), /^Ali, şu an hesabınızda puan görünmüyor/);
     assert.match(walletText({ loyalty: { points: 0 } }, null), /^Şu an hesabınızda puan görünmüyor/);
+  });
+});
+
+describe("teslim mesajındaki puan satırı", () => {
+  const wallet = { points: 17, redeemablePoints: 17, pointValue: 1 };
+  it("kazanılan puan ve güncel bakiye TL karşılığıyla yazılır", () => {
+    const t = deliveryPointsLine(12, wallet);
+    assert.match(t, /Bu siparişinizden 12 puan \(.*12,00.*\) kazandınız/);
+    assert.match(t, /Toplam puanınız: 17 puan \(.*17,00.*\)/);
+    assert.match(t, /Bir sonraki siparişinizde kullanabilirsiniz/);
+  });
+  it("kazanılan bilinmiyorsa yalnız bakiye; puan yoksa satır hiç eklenmez", () => {
+    assert.doesNotMatch(deliveryPointsLine(null, wallet), /kazandınız/);
+    assert.match(deliveryPointsLine(0, wallet), /^⭐ Toplam puanınız: 17/);
+    assert.equal(deliveryPointsLine(null, null), "");
+    assert.equal(deliveryPointsLine(0, { points: 0 }), "");
+  });
+  it("puan kullanılamıyorsa 'kullanabilirsiniz' denmez", () => {
+    assert.doesNotMatch(deliveryPointsLine(5, { points: 5, redeemablePoints: 0, pointValue: 0 }), /kullanabilirsiniz|TL/);
   });
 });

@@ -100,6 +100,12 @@ export function ratingUrlFor(publicBaseUrl: string | null, brandCode: string, to
   return publicBaseUrl && token ? `${publicBaseUrl}/m/${brandCode}/degerlendir?t=${token}` : "";
 }
 
+/** Teslim mesajına eklenecek puan satırı (Suitable: siparişin kazandırdığı puan ve güncel bakiye); boş dönerse eklenmez. */
+let deliveryPointsProvider: ((orderId: number) => Promise<string>) | null = null;
+export function setDeliveryPointsProvider(fn: ((orderId: number) => Promise<string>) | null): void {
+  deliveryPointsProvider = fn;
+}
+
 /** Siparişin yeni durumunu müşteriye WhatsApp'tan bildirir. Hata fırlatmaz; sonucu döndürür (sipariş durumu yine de değişir). */
 export async function notifyOrderStatus(
   db: PrismaClient,
@@ -113,7 +119,11 @@ export async function notifyOrderStatus(
   if (!a) return { sent: false, error: order.channel === "telegram" ? "Müşterinin Telegram sohbeti yok." : !order.brand.waPhoneNumberId ? "Markanın Cloud API numara kimliği girilmemiş." : "Müşterinin telefon numarası yok (yalnızca Meta kullanıcı kimliği var)." };
   if (!(cloud.can?.(a[0]) ?? true)) return { sent: false, error: order.channel === "telegram" ? "Bu marka için Telegram botu tanımlı değil." : "WhatsApp gönderim jetonu tanımlı değil." };
   try {
-    const text = renderTemplate(await templateFor(db, order.brand.code, status), orderVars(order, order.customer, ratingUrlFor(publicBaseUrl, order.brand.code, order.ratingToken)));
+    let text = renderTemplate(await templateFor(db, order.brand.code, status), orderVars(order, order.customer, ratingUrlFor(publicBaseUrl, order.brand.code, order.ratingToken)));
+    if (status === "DELIVERED" && deliveryPointsProvider) {
+      const points = await deliveryPointsProvider(order.id).catch(() => "");
+      if (points) text = `${text}\n\n${points}`;
+    }
     const id = await cloud.sendText(...a, text);
     await recordOutbound(db, { brandId: order.brandId, customerId: order.customerId, type: "text", body: text, waMessageId: id, orderId: order.id, channel: order.channel });
     return { sent: true };

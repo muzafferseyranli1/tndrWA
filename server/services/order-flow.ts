@@ -459,7 +459,7 @@ async function offerLoyalty(db: PrismaClient, cloud: Messenger | null, order: Fu
     if (!offer) return false;
     const state: LoyaltyState = { offer, sel: {}, discountKurus: 0 };
     await db.order.update({ where: { id: order.id }, data: { stage: "AWAITING_LOYALTY", loyaltyJson: serializeLoyalty(state) } });
-    await askLoyalty(db, cloud, (await load(db, order.id))!, state, introText(state, order.customer.name));
+    await askLoyalty(db, cloud, (await load(db, order.id))!, state, `${introText(state, order.customer.name)}\n\nSiparişinizde şu an ödenecek tutar: ${formatTRY(order.totalKurus - order.discountKurus)}`);
     return true;
   } catch (err) {
     logger.warn({ err: (err as Error).message, orderId: order.id }, "Kupon/puan sorusu gönderilemedi, sipariş indirimsiz tamamlanıyor");
