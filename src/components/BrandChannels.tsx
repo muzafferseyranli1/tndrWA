@@ -18,6 +18,8 @@ const STYLE: Record<string, { cls: string; icon: string }> = {
   REVIEW: { cls: "bg-amber-400 text-slate-900", icon: "⭐" },
 };
 
+const POINTS_TEXT = "Siparişimde kullanabileceğim puan miktarını öğrenmek istiyorum.";
+
 // Kanal başına indirim patlangıcı: Telegram ve WhatsApp %15 (zıplar), telefonla arama %10 (sabit)
 const BURST: Record<string, { pct: number; bounce: boolean }> = {
   TELEGRAM: { pct: 15, bounce: true },
@@ -55,6 +57,10 @@ export default function BrandChannels({ code }: { code: string }) {
       })
       .catch(() => setState("failed"));
   }, [code]);
+
+  // "Puanımı sorgula": markanın WhatsApp numarasına hazır mesajla gider; içinde "puan" geçtiği için sistem puan bilgisiyle yanıtlar
+  const whatsapp = brand?.channels.find((c) => c.kind === "WHATSAPP")?.href;
+  const pointsHref = whatsapp ? `${whatsapp.split("?")[0]}?text=${encodeURIComponent(POINTS_TEXT)}` : null;
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-xl flex-col gap-4 px-4 py-6">
@@ -109,6 +115,21 @@ export default function BrandChannels({ code }: { code: string }) {
           );
         })}
       </div>
+
+      {pointsHref && (
+        <a
+          href={pointsHref}
+          className="flex w-full flex-col items-center justify-center gap-1 rounded-2xl border-2 border-[#128C7E] bg-white px-5 py-4 text-center text-[#0f6f64] shadow-sm active:scale-[0.98]"
+        >
+          <span className="flex items-center gap-3 text-xl font-semibold">
+            <span aria-hidden="true" className="text-2xl">
+              ⭐
+            </span>
+            <span>Puanımı sorgula</span>
+          </span>
+          <span className="text-sm font-medium text-slate-600">WhatsApp açılır, &quot;Gönder&quot;e basın</span>
+        </a>
+      )}
     </main>
   );
 }

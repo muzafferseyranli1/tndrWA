@@ -53,7 +53,7 @@ export function walletText(c: ApiCustomer, name?: string | null): string {
   const lines = [`${who ? `${who}, g` : "G"}üncel durumunuz:`, `⭐ Puanınız: ${num(points)}${l.tier ? ` (${l.tier})` : ""}`];
   const redeemable = l.redeemablePoints ?? 0;
   const value = l.pointValue ?? 0;
-  if (redeemable > 0 && value > 0) lines.push(`💳 Kullanılabilir: ${num(redeemable)} puan = ${money(redeemable * value)}`);
+  if (value > 0) lines.push(redeemable > 0 ? `💳 Siparişte kullanabileceğiniz: ${num(redeemable)} puan = ${money(redeemable * value)}` : "💳 Siparişte şu an kullanabileceğiniz puan yok.");
   if (coupons.length) lines.push(`🎟️ Kuponlarınız: ${coupons.slice(0, 5).map((k) => k.name).join(", ")}${coupons.length > 5 ? ` (+${coupons.length - 5})` : ""}`);
   if (gifts.length) lines.push(`🎁 Hediye haklarınız: ${gifts.slice(0, 5).map((g) => g.name).join(", ")}`);
   for (const s of cards.slice(0, 5)) lines.push(`☕ ${s.name}: ${s.progress}/${s.target}`);
