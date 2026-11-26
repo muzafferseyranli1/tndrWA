@@ -31,17 +31,10 @@ const plain = (s: string) =>
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 
-/** Puan sorusu mu? Kısa mesajlarda "puanım", "kaç puan", "ne kadar puanım", "puan durumu"... (adres ya da sipariş notu sanılmasın diye dar tutulur). */
+/** Puan sorusu mu? İçinde "puan" geçen her mesaj (işletme kararı); ayrıca "ne kadar panım var" gibi yazım hatası. */
 export function isPointsQuestion(text: string): boolean {
   const t = plain(text);
-  if (!t || t.length > 60) return false;
-  return (
-    /^(puan|puanlar)$/.test(t) ||
-    /\bpuan(im|imi|imiz|larim|larimi|larimiz)\b/.test(t) ||
-    // "ne kadar panım var" gibi yazım hatası da kabul edilir
-    /\b(kac|ne kadar)( tane)? pu?an/.test(t) ||
-    /\bpuan (durum|durumu|durumum|sorgu|sorgula|sorgulama|bakiye|bakiyem|bakiyesi|ogren|ogrenmek)/.test(t)
-  );
+  return t.includes("puan") || /\b(kac|ne kadar)( tane)? pan(im|larim)\b/.test(t);
 }
 
 const num = (n: number) => n.toLocaleString("tr-TR", { maximumFractionDigits: 2 });

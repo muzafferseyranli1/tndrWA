@@ -8,8 +8,13 @@ describe("puan sorusu algılama", () => {
       assert.ok(isPointsQuestion(t), t);
     }
   });
-  it("adres, sipariş ve diğer mesajlar puan sorusu sayılmaz", () => {
-    for (const t of ["Atatürk Cad. No 55 Kadıköy", "1", "merhaba", "2 pide istiyorum", "ne kadar tuttu", "kaç dakikada gelir", "Panorama Evleri B blok daire 4", "tamam", "", "siparişim için puan veremedim ama yemek çok güzeldi, elinize sağlık, tekrar sipariş vereceğiz"]) {
+  it("içinde 'puan' geçen her mesaj puan sorusudur (uzun ya da farklı yazılmış olsa da)", () => {
+    for (const t of ["puan bakiyesi ne kadar", "ne kadar puanim var acaba bakabilir misiniz", "PUAN???", "puanlarimi ogrenmek istiyorum", "siparişim için puan veremedim ama yemek çok güzeldi, elinize sağlık, tekrar sipariş vereceğiz"]) {
+      assert.ok(isPointsQuestion(t), t);
+    }
+  });
+  it("'puan' geçmeyen adres, sipariş ve diğer mesajlar puan sorusu sayılmaz", () => {
+    for (const t of ["Atatürk Cad. No 55 Kadıköy", "1", "merhaba", "2 pide istiyorum", "ne kadar tuttu", "kaç dakikada gelir", "Panorama Evleri B blok daire 4", "tamam", ""]) {
       assert.ok(!isPointsQuestion(t), t);
     }
   });

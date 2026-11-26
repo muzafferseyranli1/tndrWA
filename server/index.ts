@@ -142,7 +142,11 @@ async function main() {
         void (async () => {
           cancelMoreCategories(i.brand.id, i.customer.id); // müşteri yazdı: bekleyen "başka kategoriden ekleyin" mesajı gönderilmez
           // "Puanım?" sorusu sipariş akışından önce yanıtlanır (adres bekleyen siparişte adres sanılmasın)
-          if (await handlePointsInquiry(db, cloudForAck, i.brand, i.customer, i.message)) return;
+          if (await handlePointsInquiry(db, cloudForAck, i.brand, i.customer, i.message)) {
+            // İlk kez (ya da uzun aradan sonra) yazan müşteri puan cevabının ardından karşılamayı, menüyü ve KVKK bilgilendirmesini de alır
+            await sendWelcomeIfNeeded(db, cloudForAck, i.brand, i.customer, i.message);
+            return;
+          }
           if (await repeatOrderIfAsked(db, cloudForAck, i.brand, i.customer, i.message)) return; // "1" = son siparişi tekrarla
           if (await handleMenuReply(db, cloudForAck, i.brand, i.customer, i.raw)) return; // kategori listesinden seçim
           await handleOrderReply(db, cloudForAck, i.brand, i.customer, i.message, i.raw);
