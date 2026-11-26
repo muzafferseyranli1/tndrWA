@@ -52,6 +52,7 @@ import { ensureDefaultPaymentTypes } from "./services/payment";
 import { sendWelcomeIfNeeded } from "./services/chat";
 import { cancelMoreCategories, handleMenuReply } from "./services/menu-message";
 import { setCartChangedHook } from "./services/order-edit";
+import { handlePointsInquiry, setWalletLookup } from "./services/points-inquiry";
 import { WahaClient } from "./services/waha";
 import { WhatsappCloudClient } from "./services/whatsapp-cloud";
 import { bootstrapBrands } from "./services/brands";
@@ -111,6 +112,7 @@ async function main() {
   // API yönteminde kampanya/indirimi POS belirler (evaluate); yöntem eklentiyken sağlayıcı kullanılmaz
   setApiDiscountProvider((orderId) => suitableSync.evaluateOrder(orderId));
   setCustomerLookup((orderId) => suitableSync.lookupCustomer(orderId));
+  setWalletLookup((brandId, waId) => suitableSync.customerWallet(brandId, waId));
   // Sepet değişince (ürün ekleme/çıkarma, ek sepet) POS'a yazılmış sipariş PATCH ile güncellenir
   setCartChangedHook((orderId) => suitableSync.scheduleOrderUpdate(orderId));
   // Kupon/puan/hediye hakkı (loyalty:redeem): numara platform tarafından doğrulanmış müşterilere (WhatsApp; Telegram'da kişi kartı gönderenle aynı) sipariş sonunda sorulur
@@ -139,6 +141,8 @@ async function main() {
       onInbound: (i) =>
         void (async () => {
           cancelMoreCategories(i.brand.id, i.customer.id); // müşteri yazdı: bekleyen "başka kategoriden ekleyin" mesajı gönderilmez
+          // "Puanım?" sorusu sipariş akışından önce yanıtlanır (adres bekleyen siparişte adres sanılmasın)
+          if (await handlePointsInquiry(db, cloudForAck, i.brand, i.customer, i.message)) return;
           if (await repeatOrderIfAsked(db, cloudForAck, i.brand, i.customer, i.message)) return; // "1" = son siparişi tekrarla
           if (await handleMenuReply(db, cloudForAck, i.brand, i.customer, i.raw)) return; // kategori listesinden seçim
           await handleOrderReply(db, cloudForAck, i.brand, i.customer, i.message, i.raw);

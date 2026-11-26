@@ -5,6 +5,7 @@ import type { Messenger } from "./messenger";
 import { applyPosEvents, markPosEntered, setPosAlert, type PosEvent } from "./pos-tracking";
 import { apiPayment, apiPhone, buildApiLines, buildApiOrder, menuToSnapshot, SuitableApiError, SuitableClient, type ApiCustomer, type ApiEvaluateResult, type ApiMenu, type ApiOrderLine, type ApiSelection } from "./suitable-api";
 import { addressKey } from "./addresses";
+import type { WalletResult } from "./points-inquiry";
 import { emptyOffer, hasSelection, offerFromCustomer, offerIsEmpty, parseLoyalty, selectionSummary, serializeLoyalty, type LoyaltyOffer, type LoyaltyState } from "./loyalty";
 import { joinAddress } from "./customer-import";
 import type { DiscountResult } from "../../shared/campaigns";
@@ -456,6 +457,22 @@ export class SuitableSync {
   }
 
   private customersBlockedUntil = 0;
+
+  /** "Puanım" sorusu: markanın işletmesinde bu numaranın sadakat durumu. API yöntemi kapalıysa `off`. Sonuç saklanmaz. */
+  async customerWallet(brandId: number, waId: string | null, timeoutMs = 6000): Promise<WalletResult> {
+    try {
+      if (!this.cfg || (await getWriteMode(this.db, this.cfg)) !== "api") return { kind: "off" };
+      const brand = await this.db.brand.findUnique({ where: { id: brandId } });
+      const store = brand ? this.storeOf(brand) : null;
+      if (!store) return { kind: "off" };
+      if (!waId) return { kind: "no_phone" };
+      const found = await Promise.race([this.api().getCustomer(store, waId), new Promise<never>((_, rej) => setTimeout(() => rej(new Error("zaman aşımı")), timeoutMs).unref?.())]);
+      return found ? { kind: "found", customer: found } : { kind: "none" };
+    } catch (err) {
+      logger.warn({ brandId, err: (err as Error).message }, "Suitable puan sorgusu yapılamadı");
+      return { kind: "unavailable" };
+    }
+  }
 
   private readonly pendingUpdates = new Map<number, NodeJS.Timeout>();
 

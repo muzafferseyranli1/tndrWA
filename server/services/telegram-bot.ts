@@ -8,6 +8,7 @@ import { markNoticeSent, noticeLine } from "./notice";
 import { handleOrderReply, OPEN_ORDER_WINDOW_MS, WAITING_STAGES } from "./order-flow";
 import { recordFailedOutbound, recordOutbound } from "./outbound";
 import { repeatOrderIfAsked } from "./repeat-order";
+import { handlePointsInquiry, needsPhoneForPoints } from "./points-inquiry";
 import { TelegramApiError, type ReplyMarkup, type TelegramClient } from "./telegram";
 
 // ---- Telegram güncelleme biçimi (yalnız kullandığımız alanlar) ----
@@ -193,6 +194,15 @@ export async function handleTelegramUpdate(ctx: TelegramContext, update: TgUpdat
 
     const command = msg.text?.trim().split(/[\s@]/)[0].toLowerCase();
     if (command === "/start" || command === "/menu") return await welcome(ctx, customer);
+
+    // "Puanım?": numara paylaşılmadıysa önce numara istenir, paylaşıldıysa sipariş akışından önce yanıtlanır
+    if (msg.text) {
+      if (await needsPhoneForPoints(ctx.brand.id, customer, msg.text)) {
+        await say(ctx, customer, "Puanınızı gösterebilmem için aşağıdaki düğmeyle numaranızı paylaşın, sonra tekrar sorun.", SHARE_PHONE);
+        return;
+      }
+      if (await handlePointsInquiry(ctx.db, ctx.gateway ?? null, ctx.brand, customer, message)) return;
+    }
 
     // Konum ya da yazı: bekleyen siparişin adresi/yanıtı olabilir; "1" son siparişi tekrarlar
     if ((msg.text || msg.location) && ctx.gateway) {
