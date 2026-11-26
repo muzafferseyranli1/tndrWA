@@ -38,7 +38,7 @@ describe("puan yanıtı metni", () => {
     const t = walletText(customer, null);
     assert.match(t, /^Ayşe, güncel durumunuz:/);
     assert.match(t, /Puanınız: 1\.250 \(Altın\)/);
-    assert.match(t, /Kullanılabilir: 1\.200 puan = 1\.200,00/);
+    assert.match(t, /kullanabileceğiniz: 1\.200 puan = 1\.200,00/);
     assert.match(t, /%20 İndirim/);
     assert.match(t, /10\. ziyaret/);
     assert.match(t, /Pide kartı: 4\/10/);
