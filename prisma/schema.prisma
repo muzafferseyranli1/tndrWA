@@ -128,6 +128,8 @@ model Customer {
   readAt    DateTime?
   // Aydınlatma metni bağlantısı müşteriye ilk kez ne zaman gönderildi (her mesajda tekrarlanmaz)
   noticeSentAt DateTime?
+  // Müşteri "hatırlatma istemiyorum" dedi: puan hatırlatması gönderilmez
+  pointsReminderOptOut Boolean @default(false)
   // Müşteri KVKK bilgilendirmesinde "Okudum, devam" dedi (ilk siparişte bir kez sorulur)
   noticeAckAt  DateTime?
   // Eski tek adres alanları (yerini CustomerAddress aldı; yeni kodda kullanılmaz)
@@ -186,6 +188,8 @@ model Order {
   suitableError  String?
   // Müşterinin seçtiği kupon/puan/hediye hakkı ve sunulan seçenekler (JSON); boşsa sadakat kullanımı yok
   loyaltyJson    String?
+  // Teslim sonrası puan hatırlatması bu sipariş için ne zaman işlendi (gönderildi ya da gönderilmemesine karar verildi)
+  pointsReminderAt DateTime?
   // Müşteriye son soru (seçenek/ödeme/adres) ne zaman gitti; 5 dk yanıt yoksa soru tekrarlanır, 5 dk daha yoksa sipariş iptal edilir
   promptedAt     DateTime?
   reminderSentAt DateTime?

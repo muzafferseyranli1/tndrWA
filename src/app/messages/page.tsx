@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import AppHeader from "@/components/AppHeader";
+import PointsReminderCard from "@/components/PointsReminderCard";
 import { api } from "@/lib/api";
 import { useBrands } from "@/lib/brand";
 import type { MessageTemplateDto } from "@shared/types";
@@ -89,6 +90,7 @@ export default function MessagesPage() {
         <p className="mb-6 text-sm text-slate-500">
           Müşteriye giden otomatik mesajların metinleri. Her marka için ayrıdır. <code>{"{ad}"}</code> müşterinin WhatsApp adı, <code>{"{no}"}</code> sipariş numarasıdır. Metni silip kaydederseniz varsayılana döner.
         </p>
+        <PointsReminderCard />
         {thumb && (
           <section className="mb-6 rounded-xl border border-slate-200 bg-white p-4">
             <h2 className="font-medium">Menü mesajı</h2>

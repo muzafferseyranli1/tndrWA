@@ -52,6 +52,8 @@ import { ensureDefaultPaymentTypes } from "./services/payment";
 import { sendWelcomeIfNeeded } from "./services/chat";
 import { cancelMoreCategories, handleMenuReply } from "./services/menu-message";
 import { setCartChangedHook } from "./services/order-edit";
+import { handleReminderOptOut, startPointsReminders } from "./services/points-reminder";
+import { pointsReminderRouter } from "./routes/points-reminder";
 import { setDeliveryPointsProvider } from "./services/order-messages";
 import { handlePointsInquiry, setWalletLookup } from "./services/points-inquiry";
 import { WahaClient } from "./services/waha";
@@ -143,6 +145,8 @@ async function main() {
       onInbound: (i) =>
         void (async () => {
           cancelMoreCategories(i.brand.id, i.customer.id); // müşteri yazdı: bekleyen "başka kategoriden ekleyin" mesajı gönderilmez
+          // "Hatırlatma istemiyorum" yanıtı puan sorusundan önce işlenir (içinde "puan" geçebilir)
+          if (await handleReminderOptOut(db, cloudForAck, i.brand, i.customer, i.message)) return;
           // "Puanım?" sorusu sipariş akışından önce yanıtlanır (adres bekleyen siparişte adres sanılmasın)
           if (await handlePointsInquiry(db, cloudForAck, i.brand, i.customer, i.message)) {
             // İlk kez (ya da uzun aradan sonra) yazan müşteri puan cevabının ardından karşılamayı, menüyü ve KVKK bilgilendirmesini de alır
@@ -224,6 +228,9 @@ async function main() {
   startOrderTimeouts(db, cloudForAck, Number(process.env.ORDER_TIMEOUT_TICK_MS) || 20_000);
   startDeliveryFallback(db, cloudForAck, env.publicBaseUrl);
   suitableSync.start(Number(process.env.SUITABLE_TICK_MS) || 5_000, Number(process.env.SUITABLE_POLL_MS) || 60_000);
+  // Teslim sonrası puan hatırlatması (panelden açılır; varsayılan kapalı)
+  app.use("/api/points-reminder", pointsReminderRouter(db));
+  startPointsReminders(db, cloudForAck, (brandId, waId) => suitableSync.customerWallet(brandId, waId), Number(process.env.POINTS_REMINDER_TICK_MS) || 5 * 60_000);
   // Telegram: yalnız canlıda (TELEGRAM_SET_WEBHOOK=1) webhook ve bot açıklaması yazılır; arka planda, açılışı geciktirmez
   if (env.telegram?.configureOnStart && env.publicBaseUrl?.startsWith("https://")) {
     void configureTelegramBots(db, telegramClients, env.publicBaseUrl);

@@ -9,6 +9,7 @@ import { handleOrderReply, OPEN_ORDER_WINDOW_MS, WAITING_STAGES } from "./order-
 import { recordFailedOutbound, recordOutbound } from "./outbound";
 import { repeatOrderIfAsked } from "./repeat-order";
 import { handlePointsInquiry, needsPhoneForPoints } from "./points-inquiry";
+import { handleReminderOptOut } from "./points-reminder";
 import { TelegramApiError, type ReplyMarkup, type TelegramClient } from "./telegram";
 
 // ---- Telegram güncelleme biçimi (yalnız kullandığımız alanlar) ----
@@ -194,6 +195,8 @@ export async function handleTelegramUpdate(ctx: TelegramContext, update: TgUpdat
 
     const command = msg.text?.trim().split(/[\s@]/)[0].toLowerCase();
     if (command === "/start" || command === "/menu") return await welcome(ctx, customer);
+
+    if (msg.text && (await handleReminderOptOut(ctx.db, ctx.gateway ?? null, ctx.brand, customer, message))) return;
 
     // "Puanım?": numara paylaşılmadıysa önce numara istenir, paylaşıldıysa sipariş akışından önce yanıtlanır
     if (msg.text) {

@@ -263,6 +263,26 @@ export interface CustomerImportJobDto {
   error: string | null;
 }
 
+/** Teslim sonrası puan hatırlatması ayarları (panelden) */
+export interface PointsReminderSettings {
+  enabled: boolean;
+  /** Müşterinin son mesajından kaç saat sonra (1 - 23,5) */
+  hours: number;
+  /** Marka numarasının bir ayda gönderdiği WhatsApp mesajı bu sayıya ulaşınca hatırlatma durur */
+  monthlyLimit: number;
+  /** {ad}, {puan}, {tutar} yer tutucuları */
+  text: string;
+}
+
+export interface PointsReminderDto {
+  settings: PointsReminderSettings;
+  defaultText: string;
+  /** Yalnız Suitable API yönteminde çalışır */
+  apiMode: boolean;
+  /** Bu ay marka başına giden WhatsApp mesajı (panel kayıtları) */
+  usage: { brand: string; sentThisMonth: number }[];
+}
+
 export interface CustomerRobotStatusDto {
   /** Sunucuda IMPORT_TOKEN tanımlı mı (robot erişimi açık mı) */
   configured: boolean;
