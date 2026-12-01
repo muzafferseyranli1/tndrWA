@@ -52,10 +52,12 @@ import { ensureDefaultPaymentTypes } from "./services/payment";
 import { sendWelcomeIfNeeded } from "./services/chat";
 import { cancelMoreCategories, handleMenuReply } from "./services/menu-message";
 import { setCartChangedHook } from "./services/order-edit";
+import { handleRegistration, hasOpenRegistration, offerRegistration, runRegistrationTimeouts, setRegistrationDeps } from "./services/registration";
+import { signupRouter } from "./routes/signup";
 import { handleReminderOptOut, startPointsReminders } from "./services/points-reminder";
 import { pointsReminderRouter } from "./routes/points-reminder";
 import { setDeliveryPointsProvider } from "./services/order-messages";
-import { handlePointsInquiry, setWalletLookup } from "./services/points-inquiry";
+import { handlePointsInquiry, setNotFoundOffer, setWalletLookup } from "./services/points-inquiry";
 import { WahaClient } from "./services/waha";
 import { WhatsappCloudClient } from "./services/whatsapp-cloud";
 import { bootstrapBrands } from "./services/brands";
@@ -117,6 +119,8 @@ async function main() {
   setCustomerLookup((orderId) => suitableSync.lookupCustomer(orderId));
   setWalletLookup((brandId, waId) => suitableSync.customerWallet(brandId, waId));
   setDeliveryPointsProvider((orderId) => suitableSync.deliveryPointsText(orderId));
+  setRegistrationDeps({ wallet: (brandId, waId) => suitableSync.customerWallet(brandId, waId) });
+  setNotFoundOffer(offerRegistration);
   // Sepet değişince (ürün ekleme/çıkarma, ek sepet) POS'a yazılmış sipariş PATCH ile güncellenir
   setCartChangedHook((orderId) => suitableSync.scheduleOrderUpdate(orderId));
   // Kupon/puan/hediye hakkı (loyalty:redeem): numara platform tarafından doğrulanmış müşterilere (WhatsApp; Telegram'da kişi kartı gönderenle aynı) sipariş sonunda sorulur
@@ -145,12 +149,15 @@ async function main() {
       onInbound: (i) =>
         void (async () => {
           cancelMoreCategories(i.brand.id, i.customer.id); // müşteri yazdı: bekleyen "başka kategoriden ekleyin" mesajı gönderilmez
+          // QR ile kayıt akışı (açıksa): kayıt isteği, düğmeler ve adım yanıtları diğer akışlardan önce
+          if (await handleRegistration(db, cloudForAck, i.brand, i.customer, i.message, i.raw)) return;
           // "Hatırlatma istemiyorum" yanıtı puan sorusundan önce işlenir (içinde "puan" geçebilir)
           if (await handleReminderOptOut(db, cloudForAck, i.brand, i.customer, i.message)) return;
           // "Puanım?" sorusu sipariş akışından önce yanıtlanır (adres bekleyen siparişte adres sanılmasın)
           if (await handlePointsInquiry(db, cloudForAck, i.brand, i.customer, i.message)) {
             // İlk kez (ya da uzun aradan sonra) yazan müşteri puan cevabının ardından karşılamayı, menüyü ve KVKK bilgilendirmesini de alır
-            await sendWelcomeIfNeeded(db, cloudForAck, i.brand, i.customer, i.message);
+            // Kayıt teklif edildiyse ya da kayıt sürüyorsa menü araya girmez
+            if (!(await hasOpenRegistration(db, i.brand.id, i.customer.id))) await sendWelcomeIfNeeded(db, cloudForAck, i.brand, i.customer, i.message);
             return;
           }
           if (await repeatOrderIfAsked(db, cloudForAck, i.brand, i.customer, i.message)) return; // "1" = son siparişi tekrarla
@@ -228,6 +235,14 @@ async function main() {
   startOrderTimeouts(db, cloudForAck, Number(process.env.ORDER_TIMEOUT_TICK_MS) || 20_000);
   startDeliveryFallback(db, cloudForAck, env.publicBaseUrl);
   suitableSync.start(Number(process.env.SUITABLE_TICK_MS) || 5_000, Number(process.env.SUITABLE_POLL_MS) || 60_000);
+  // QR ile müşteri kaydı (panelden açılır; varsayılan kapalı): yanıtsız kayıtlar ilerletilir, tamamlananlar POS'a yazılır
+  app.use("/api/signup", signupRouter(db, env.publicBaseUrl));
+  const registrationTimer = setInterval(() => {
+    void runRegistrationTimeouts(db, cloudForAck)
+      .then(() => suitableSync.sendRegistrations())
+      .catch((err: Error) => logger.warn({ err: err.message }, "Kayıt zamanlayıcısı çalışmadı"));
+  }, Number(process.env.SIGNUP_TICK_MS) || 60_000);
+  registrationTimer.unref();
   // Teslim sonrası puan hatırlatması (panelden açılır; varsayılan kapalı)
   app.use("/api/points-reminder", pointsReminderRouter(db));
   startPointsReminders(db, cloudForAck, (brandId, waId) => suitableSync.customerWallet(brandId, waId), Number(process.env.POINTS_REMINDER_TICK_MS) || 5 * 60_000);

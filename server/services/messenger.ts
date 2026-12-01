@@ -15,7 +15,7 @@ export function addrOf(brand: Pick<Brand, "code" | "waPhoneNumberId">, customer:
   return brand.waPhoneNumberId && customer.waId ? [brand.waPhoneNumberId, customer.waId] : null;
 }
 
-type Buttons = { id: string; title: string }[];
+export type Buttons = { id: string; title: string }[];
 type ListInput = { body: string; buttonText: string; rows: { id: string; title: string; description?: string }[] };
 
 /** Sohbet akışının kullandığı gönderim yöntemleri (WhatsappCloudClient bunları zaten sağlar; Gateway kanala göre yönlendirir). */

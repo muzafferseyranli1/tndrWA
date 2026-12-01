@@ -491,6 +491,47 @@ export class SuitableSync {
     }
   }
 
+  /**
+   * Tamamlanan QR kayıtlarını POS'a yazar. Suitable'ın kayıt ucu henüz yoksa (404/405) ya da yetki verilmediyse (403) kayıt beklemede kalır ve saatte bir
+   * yeniden denenir (kaybolmaz); geçici hatada artan aralıkla denenir; diğer hatalarda "yazılamadı" olarak panelde görünür. Dönen: yazılan sayısı.
+   */
+  async sendRegistrations(now = new Date()): Promise<number> {
+    if (!this.cfg || (await getWriteMode(this.db, this.cfg)) !== "api") return 0;
+    const rows = await this.db.registration.findMany({ where: { posStatus: "PENDING", OR: [{ posNextAt: null }, { posNextAt: { lte: now } }] }, include: { customer: true }, orderBy: { id: "asc" }, take: 10 });
+    let sent = 0;
+    for (const r of rows) {
+      const brand = await this.db.brand.findUnique({ where: { id: r.brandId } });
+      const store = brand ? this.storeOf(brand) : null;
+      const phone = apiPhone(r.customer.waId);
+      if (!store || !phone || !r.consentAt) continue;
+      try {
+        await this.api().createCustomer({
+          externalId: `yrndwa-reg-${r.id}`,
+          store,
+          name: r.name,
+          phone,
+          address: { text: r.address, ...(r.neighborhood ? { neighborhood: r.neighborhood } : {}), ...(r.district ? { district: r.district } : {}), ...(r.city ? { city: r.city } : {}), ...(r.lat !== null && r.lng !== null ? { lat: r.lat, lng: r.lng } : {}) },
+          consent: { kvkk: { accepted: true, at: r.consentAt.toISOString(), version: r.consentVersion, channel: "whatsapp" }, marketing: { accepted: r.marketingConsent === true, at: r.marketingAt?.toISOString() ?? null } },
+        });
+        await this.db.registration.update({ where: { id: r.id }, data: { posStatus: "SENT", posError: "", posNextAt: null } });
+        sent++;
+      } catch (err) {
+        const e = err as Error | SuitableApiError;
+        const status = e instanceof SuitableApiError ? e.status : -1;
+        if (status === 404 || status === 405 || status === 403) {
+          const why = status === 403 ? "Anahtarda müşteri kaydı yetkisi yok" : "Suitable'da kayıt ucu henüz yok";
+          await this.db.registration.update({ where: { id: r.id }, data: { posError: why, posNextAt: new Date(now.getTime() + 3600_000) } });
+          break; // diğerleri de aynı cevabı alır
+        }
+        const tries = r.posTries + 1;
+        const retry = e instanceof SuitableApiError && e.retryable && tries < MAX_TRIES;
+        await this.db.registration.update({ where: { id: r.id }, data: { posStatus: retry ? "PENDING" : "FAILED", posTries: tries, posError: e.message.slice(0, 300), posNextAt: retry ? new Date(now.getTime() + backoffMs(tries)) : null } });
+        logger.warn({ registrationId: r.id, err: e.message }, "Müşteri kaydı POS'a yazılamadı");
+      }
+    }
+    return sent;
+  }
+
   /** "Puanım" sorusu: markanın işletmesinde bu numaranın sadakat durumu. API yöntemi kapalıysa `off`. Sonuç saklanmaz. */
   async customerWallet(brandId: number, waId: string | null, timeoutMs = 6000): Promise<WalletResult> {
     try {

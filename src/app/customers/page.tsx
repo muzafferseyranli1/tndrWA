@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import AppHeader from "@/components/AppHeader";
+import SignupCard from "@/components/SignupCard";
 import { api } from "@/lib/api";
 import type { CustomerDto, CustomerImportJobDto, CustomerRobotStatusDto } from "@shared/types";
 
@@ -91,6 +92,8 @@ export default function CustomersPage() {
               : "henüz çalışmadı"}
           </p>
         )}
+
+        <SignupCard />
 
         <section className="mb-6 rounded-xl border border-slate-200 bg-white p-4">
           <h2 className="mb-1 font-medium">Excel&apos;den içe aktar</h2>

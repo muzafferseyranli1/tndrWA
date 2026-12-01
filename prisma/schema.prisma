@@ -130,6 +130,7 @@ model Customer {
   noticeSentAt DateTime?
   // Müşteri "hatırlatma istemiyorum" dedi: puan hatırlatması gönderilmez
   pointsReminderOptOut Boolean @default(false)
+  registrations Registration[]
   // Müşteri KVKK bilgilendirmesinde "Okudum, devam" dedi (ilk siparişte bir kez sorulur)
   noticeAckAt  DateTime?
   // Eski tek adres alanları (yerini CustomerAddress aldı; yeni kodda kullanılmaz)
@@ -440,4 +441,39 @@ model PosSnapshot {
   createdAt    DateTime @default(now())
 
   @@index([brandId, createdAt])
+}
+
+// Masadaki QR ile WhatsApp'tan müşteri kaydı: adım adım sorulur, tamamlanınca POS'a yazılmak üzere bekler
+model Registration {
+  id               Int       @id @default(autoincrement())
+  customerId       Int
+  customer         Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  brandId          Int
+  // OFFER | CONSENT | NAME | ADDRESS | AREA | AREA_CONFIRM | SUMMARY | MARKETING | DONE | CANCELLED
+  step             String
+  name             String    @default("")
+  address          String    @default("")
+  neighborhood     String    @default("")
+  district         String    @default("")
+  city             String    @default("")
+  lat              Float?
+  lng              Float?
+  // Mahalle/ilçe müşteri tarafından yazıldı ya da onaylandı mı (false: tahmin ya da boş)
+  areaVerified     Boolean   @default(false)
+  consentAt        DateTime?
+  consentVersion   String    @default("")
+  marketingConsent Boolean?
+  marketingAt      DateTime?
+  completedAt      DateTime?
+  // POS'a yazma: "" (tamamlanmadı) | PENDING | SENT | FAILED
+  posStatus        String    @default("")
+  posError         String    @default("")
+  posTries         Int       @default(0)
+  posNextAt        DateTime?
+  promptedAt       DateTime  @default(now())
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([customerId, step])
+  @@index([posStatus])
 }

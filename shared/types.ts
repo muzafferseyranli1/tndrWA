@@ -283,6 +283,33 @@ export interface PointsReminderDto {
   usage: { brand: string; sentThisMonth: number }[];
 }
 
+/** Masadaki QR ile müşteri kaydı ayarları */
+export interface SignupSettings {
+  enabled: boolean;
+  /** Kaydın alındığı WhatsApp hattının markası (tek QR) */
+  brandCode: string;
+  /** Kayıt tamamlanınca müşteriye giden mesaj */
+  doneText: string;
+}
+
+export interface SignupDto {
+  settings: SignupSettings;
+  defaultDoneText: string;
+  /** QR'ın açtığı sayfa */
+  url: string;
+  /** WhatsApp numarası tanımlı markalar */
+  brands: { code: string; name: string }[];
+  counts: { completed: number; inProgress: number; pendingPos: number; failedPos: number };
+  recent: { id: number; name: string; phone: string; address: string; area: string; areaVerified: boolean; marketing: boolean | null; completedAt: string; posStatus: string; posError: string }[];
+}
+
+export interface PublicSignupDto {
+  /** Yeni kayıt açık mı (kapalıysa sayfada yalnız puan sorgulama görünür) */
+  enabled: boolean;
+  /** wa.me bağlantısı (metinsiz); hat tanımlı değilse null */
+  whatsapp: string | null;
+}
+
 export interface CustomerRobotStatusDto {
   /** Sunucuda IMPORT_TOKEN tanımlı mı (robot erişimi açık mı) */
   configured: boolean;

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { trackHit } from "@/lib/track";
+import { POINTS_TEXT } from "@shared/points";
 import type { PublicBrandDto } from "@shared/types";
 
 // Tailwind sınıfları tam yazılmalı (dinamik birleştirilirse derlemeye girmez)
@@ -17,8 +18,6 @@ const STYLE: Record<string, { cls: string; icon: string }> = {
   MAPS: { cls: "bg-[#1a73e8] text-white", icon: "📍" },
   REVIEW: { cls: "bg-amber-400 text-slate-900", icon: "⭐" },
 };
-
-const POINTS_TEXT = "Siparişimde kullanabileceğim puan miktarını öğrenmek istiyorum.";
 
 // Kanal başına indirim patlangıcı: Telegram ve WhatsApp %15 (zıplar), telefonla arama %10 (sabit)
 const BURST: Record<string, { pct: number; bounce: boolean }> = {

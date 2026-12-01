@@ -8,6 +8,7 @@ import { buildPolicySections } from "../../shared/legal";
 import type { LegalDto } from "../../shared/types";
 import { businessReady, getBusiness, getRetention } from "../services/business";
 import { publicBrand } from "../services/channels";
+import { publicSignup } from "./signup";
 import { isLow, reviewLinks } from "../services/ratings";
 
 const WINDOW_MS = 60_000;
@@ -34,6 +35,11 @@ export function publicRouter(db: PrismaClient): Router {
   router.get("/brands", async (_req, res) => {
     const brands = await db.brand.findMany({ orderBy: { sortOrder: "asc" }, select: { code: true, name: true } });
     res.set("Cache-Control", "public, max-age=60").json(brands);
+  });
+
+  // Masadaki QR sayfası (/kayit)
+  router.get("/signup", async (_req, res) => {
+    res.set("Cache-Control", "public, max-age=30").json(await publicSignup(db));
   });
 
   router.get("/brands/:code", async (req, res) => {

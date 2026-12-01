@@ -18,6 +18,13 @@ export function setWalletLookup(fn: WalletLookup | null): void {
   walletLookup = fn;
 }
 
+type NotFoundOffer = (db: PrismaClient, cloud: Messenger, brand: Brand, customer: Customer) => Promise<boolean>;
+let notFoundOffer: NotFoundOffer | null = null;
+/** Kaydı olmayan müşteri puan sorunca (yalnız WhatsApp) kayıt teklifi gönderir; teklif gitmediyse (kayıt kapalı) bilgi mesajı gider. */
+export function setNotFoundOffer(fn: NotFoundOffer | null): void {
+  notFoundOffer = fn;
+}
+
 /** Türkçe harfler sadeleştirilmiş küçük harf, noktalama boşluk */
 const plain = (s: string) =>
   s
@@ -92,6 +99,7 @@ export async function handlePointsInquiry(db: PrismaClient, cloud: Messenger | n
     if (!to || !(cloud.can?.(to[0]) ?? true)) return false;
     const res = await walletLookup(brand.id, customer.waId);
     if (res.kind === "off" || res.kind === "no_phone") return false;
+    if (res.kind === "none" && message.channel === "whatsapp" && notFoundOffer && (await notFoundOffer(db, cloud, brand, customer))) return true;
     const body = res.kind === "found" ? walletText(res.customer, customer.name) : res.kind === "none" ? NOT_FOUND_TEXT : UNAVAILABLE_TEXT;
     try {
       const id = await cloud.sendText(...to, body);

@@ -9,7 +9,8 @@ export type Role = "ADMIN" | "USER";
 // /tg/ ve /api/tg/: Telegram Mini App (menü ve sepet); sipariş Telegram imzasıyla doğrulanır
 const PUBLIC_PREFIXES = ["/_next/", "/favicon.ico", "/uploads/", "/m/", "/api/public/", "/icons/", "/tg/", "/api/tg/"];
 // /api/webhooks/waha: WAHA oturumsuz çağırır; kimlik doğrulaması HMAC imzasıyla yapılır
-const PUBLIC_PATHS = new Set(["/", "/gizlilik", "/veri-silme", "/login", "/api/auth/login", "/api/health", "/api/webhooks/waha", "/api/webhooks/meta", "/manifest.webmanifest", "/sw.js", "/offline.html"]);
+// /kayit: masadaki QR'ın açtığı üyelik ve puan sayfası
+const PUBLIC_PATHS = new Set(["/", "/kayit", "/gizlilik", "/veri-silme", "/login", "/api/auth/login", "/api/health", "/api/webhooks/waha", "/api/webhooks/meta", "/manifest.webmanifest", "/sw.js", "/offline.html"]);
 
 export function isPublicPath(path: string): boolean {
   return PUBLIC_PATHS.has(path) || PUBLIC_PREFIXES.some((p) => path.startsWith(p));

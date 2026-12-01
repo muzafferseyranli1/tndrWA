@@ -162,6 +162,19 @@ export interface ApiCustomer {
   } | null;
 }
 
+/**
+ * POST /v1/customers gövdesi. DİKKAT: bu uç Suitable'da HENÜZ YOK; alanlar bizim talep metnimize göredir. Kılavuz yayınlanınca
+ * adlar ve yapı ona göre uyarlanmalıdır.
+ */
+export interface ApiCustomerCreate {
+  externalId: string;
+  store: string;
+  name: string;
+  phone: string;
+  address: { text: string; neighborhood?: string; district?: string; city?: string; lat?: number; lng?: number };
+  consent: { kvkk: { accepted: true; at: string; version: string; channel: string }; marketing: { accepted: boolean; at: string | null } };
+}
+
 export class SuitableClient {
   constructor(
     private readonly cfg: { baseUrl: string; apiKey: string },
@@ -232,6 +245,10 @@ export class SuitableClient {
       if (err instanceof SuitableApiError && err.status === 404) return null;
       throw err;
     }
+  }
+  /** Yeni müşteri kaydı (uç henüz yayınlanmadı; bkz. ApiCustomerCreate). */
+  createCustomer(body: ApiCustomerCreate): Promise<unknown> {
+    return this.request("POST", "/customers", body);
   }
   createOrder(body: ApiOrderBody): Promise<ApiOrderResult> {
     return this.request("POST", "/orders", body);
