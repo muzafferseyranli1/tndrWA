@@ -3,7 +3,7 @@ import type { PriceMode, SuitableEnv } from "../lib/env";
 import { logger } from "../lib/logger";
 import type { Messenger } from "./messenger";
 import { applyPosEvents, markPosEntered, setPosAlert, type PosEvent } from "./pos-tracking";
-import { apiPayment, apiPhone, buildApiLines, buildApiOrder, menuToSnapshot, SuitableApiError, SuitableClient, type ApiCustomer, type ApiEvaluateResult, type ApiMenu, type ApiOrderLine, type ApiSelection } from "./suitable-api";
+import { apiPayment, apiPhone, buildApiLines, buildApiOrder, menuToSnapshot, SuitableApiError, SuitableClient, type ApiConsentInput, type ApiCustomer, type ApiEvaluateResult, type ApiMenu, type ApiOrderLine, type ApiSelection } from "./suitable-api";
 import { addressKey } from "./addresses";
 import { addrOf } from "./messenger";
 import { recordOutbound } from "./outbound";
@@ -501,17 +501,18 @@ export class SuitableSync {
     let sent = 0;
     for (const r of rows) {
       const brand = await this.db.brand.findUnique({ where: { id: r.brandId } });
-      const store = brand ? this.storeOf(brand) : null;
+      const stores = await this.allStores(brand);
       const phone = apiPhone(r.customer.waId);
-      if (!store || !phone || !r.consentAt) continue;
+      if (!stores.length || !phone || !r.consentAt) continue;
       try {
+        // Kampanya izni yalnız cevaplandıysa gönderilir (yanıtsız = "bilgi yok", Suitable'da değişmeden kalır); "Hayır" geri çekme olarak kaydedilir
+        const marketing: ApiConsentInput | undefined = r.marketingConsent === null ? undefined : { status: r.marketingConsent ? "granted" : "withdrawn", at: (r.marketingAt ?? r.consentAt).toISOString(), version: `${r.consentVersion}-pazarlama`, channel: "whatsapp" };
         await this.api().createCustomer({
-          externalId: `yrndwa-reg-${r.id}`,
-          store,
+          stores,
           name: r.name,
           phone,
-          address: { text: r.address, ...(r.neighborhood ? { neighborhood: r.neighborhood } : {}), ...(r.district ? { district: r.district } : {}), ...(r.city ? { city: r.city } : {}), ...(r.lat !== null && r.lng !== null ? { lat: r.lat, lng: r.lng } : {}) },
-          consent: { kvkk: { accepted: true, at: r.consentAt.toISOString(), version: r.consentVersion, channel: "whatsapp" }, marketing: { accepted: r.marketingConsent === true, at: r.marketingAt?.toISOString() ?? null } },
+          ...(r.address.length >= 5 ? { address: { text: r.address, ...(r.neighborhood ? { neighborhood: r.neighborhood } : {}), ...(r.district ? { district: r.district } : {}), ...(r.city ? { city: r.city } : {}), ...(r.lat !== null && r.lng !== null ? { lat: r.lat, lng: r.lng } : {}) } } : {}),
+          consents: { kvkk: { status: "granted", at: r.consentAt.toISOString(), version: r.consentVersion, channel: "whatsapp" }, ...(marketing ? { marketing } : {}) },
         });
         await this.db.registration.update({ where: { id: r.id }, data: { posStatus: "SENT", posError: "", posNextAt: null } });
         sent++;
@@ -519,7 +520,7 @@ export class SuitableSync {
         const e = err as Error | SuitableApiError;
         const status = e instanceof SuitableApiError ? e.status : -1;
         if (status === 404 || status === 405 || status === 403) {
-          const why = status === 403 ? "Anahtarda müşteri kaydı yetkisi yok" : "Suitable'da kayıt ucu henüz yok";
+          const why = status === 403 ? "Anahtarda müşteri kaydı yetkisi (customers:write) yok" : "Suitable'da kayıt ucu bulunamadı";
           await this.db.registration.update({ where: { id: r.id }, data: { posError: why, posNextAt: new Date(now.getTime() + 3600_000) } });
           break; // diğerleri de aynı cevabı alır
         }
@@ -529,7 +530,68 @@ export class SuitableSync {
         logger.warn({ registrationId: r.id, err: e.message }, "Müşteri kaydı POS'a yazılamadı");
       }
     }
+    await this.sendConsentQueue(now);
     return sent;
+  }
+
+  /** İşletme kimliği tanımlı tüm markaların işletmeleri: müşteri hangi markadan kaydolursa ikisinde de tanınır; onaylar zaten şirket düzeyindedir. İsteği alan marka başa gelir. */
+  private async allStores(first: Brand | null): Promise<string[]> {
+    const brands = await this.db.brand.findMany({ orderBy: { sortOrder: "asc" } });
+    const ids = [...(first ? [first] : []), ...brands].map((b) => this.storeOf(b)).filter((x): x is string => !!x);
+    return [...new Set(ids)].slice(0, 20);
+  }
+
+  /**
+   * Müşteri kampanya mesajı istemediğini bildirdi ("istemiyorum", kayıtta "Hayır"): geri çekme Suitable'a yazılmak üzere kuyruğa alınır.
+   * Yerelde mesajlar zaten durur; Suitable'a yazılamazsa (yetki yok, ağ) saatte bir denenir.
+   */
+  async queueMarketingWithdrawal(customerId: number, channel = "whatsapp"): Promise<void> {
+    const key = "suitable.consentQueue";
+    const row = await this.db.setting.findUnique({ where: { key } });
+    let q: { customerId: number; at: string; channel: string; tries: number; next: string | null }[] = [];
+    try {
+      q = row ? JSON.parse(row.value) : [];
+    } catch {
+      q = [];
+    }
+    if (q.some((x) => x.customerId === customerId)) return;
+    q.push({ customerId, at: new Date().toISOString(), channel, tries: 0, next: null });
+    const value = JSON.stringify(q.slice(-200));
+    await this.db.setting.upsert({ where: { key }, create: { key, value }, update: { value } });
+  }
+
+  private async sendConsentQueue(now: Date): Promise<void> {
+    const key = "suitable.consentQueue";
+    const row = await this.db.setting.findUnique({ where: { key } });
+    if (!row) return;
+    let q: { customerId: number; at: string; channel: string; tries: number; next: string | null }[] = [];
+    try {
+      q = JSON.parse(row.value);
+    } catch {
+      return;
+    }
+    const keep: typeof q = [];
+    for (const item of q) {
+      if (item.next && new Date(item.next) > now) {
+        keep.push(item);
+        continue;
+      }
+      try {
+        const customer = await this.db.customer.findUnique({ where: { id: item.customerId } });
+        const phone = apiPhone(customer?.waId);
+        const stores = await this.allStores(null);
+        if (!customer || !phone || !stores.length) continue; // gönderilecek bilgi yok: kuyruktan düşer
+        await this.api().createCustomer({ stores, name: customer.name?.trim() || "Müşteri", phone, consents: { marketing: { status: "withdrawn", at: item.at, version: "geri-cekme-2026-12", channel: item.channel } } });
+      } catch (err) {
+        const e = err as Error | SuitableApiError;
+        const forbidden = e instanceof SuitableApiError && (e.status === 403 || e.status === 404 || e.status === 405);
+        const retry = forbidden || (e instanceof SuitableApiError && e.retryable);
+        if (retry && item.tries < 50) keep.push({ ...item, tries: item.tries + 1, next: new Date(now.getTime() + 3600_000).toISOString() });
+        else logger.warn({ customerId: item.customerId, err: e.message }, "Pazarlama izni geri çekmesi Suitable'a yazılamadı, vazgeçildi");
+      }
+    }
+    const value = JSON.stringify(keep);
+    if (value !== row.value) await this.db.setting.upsert({ where: { key }, create: { key, value }, update: { value } });
   }
 
   /** "Puanım" sorusu: markanın işletmesinde bu numaranın sadakat durumu. API yöntemi kapalıysa `off`. Sonuç saklanmaz. */

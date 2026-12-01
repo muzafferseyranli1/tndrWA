@@ -52,7 +52,7 @@ export default function SignupCard() {
             checked={data.settings.enabled}
             disabled={busy}
             onChange={(e) => {
-              if (e.target.checked && !window.confirm("Suitable'ın müşteri kayıt ucu henüz yayınlanmadıysa kayıtlar POS'a yazılmaz ve kasa müşteriyi bulamaz. Yine de açılsın mı?")) return;
+              if (e.target.checked && !window.confirm("Suitable anahtarında müşteri kaydı yetkisi (customers:write) açık değilse kayıtlar POS'a yazılmaz ve kasa müşteriyi bulamaz. Deneme kaydını yaptınız mı? Yine de açılsın mı?")) return;
               void save({ ...draft, enabled: e.target.checked });
             }}
           />
@@ -63,7 +63,7 @@ export default function SignupCard() {
         Masadaki QR <code>{data.url}</code> sayfasını açar. Kayıt WhatsApp&apos;ta alınır: KVKK onayı, ad soyad, adres, mahalle ve ilçe, kampanya mesajı izni.
       </p>
       <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
-        <b>Suitable&apos;ın kayıt ucu gelip denenmeden açmayın.</b> Kayıtlar bekler ama POS&apos;ta görünmez, &quot;kasada telefonunuzu söylemeniz yeterli&quot; mesajı yanlış olur.
+        <b>Açmadan önce Suitable anahtarında &quot;müşteri kaydı&quot; yetkisi (customers:write) açık olmalı</b> ve bir deneme kaydı POS&apos;ta görünmeli. Yetki yoksa kayıtlar bekler ama POS&apos;ta görünmez, &quot;kasada telefonunuzu söylemeniz yeterli&quot; mesajı yanlış olur. KVKK ve kampanya izni Suitable&apos;ın müşteri kaydında saklanır.
       </p>
 
       <div className="mt-3 flex flex-wrap items-end gap-4">

@@ -150,6 +150,8 @@ export interface ApiCustomer {
   name?: string;
   phone?: string;
   orderCount?: number;
+  /** KVKK ve pazarlama izninin güncel durumu (her sorguda kayıttan okunur); null: kayıt yok = bilgi yok, "reddetti" değil */
+  consents?: { kvkk: ApiConsent | null; marketing: ApiConsent | null };
   addresses?: { title?: string; text?: string; neighborhood?: string; district?: string; city?: string; detail?: string; lat?: number | null; lng?: number | null }[];
   loyalty?: {
     points?: number;
@@ -162,17 +164,34 @@ export interface ApiCustomer {
   } | null;
 }
 
-/**
- * POST /v1/customers gövdesi. DİKKAT: bu uç Suitable'da HENÜZ YOK; alanlar bizim talep metnimize göredir. Kılavuz yayınlanınca
- * adlar ve yapı ona göre uyarlanmalıdır.
- */
+/** KVKK / pazarlama izni (Suitable `consents`): status granted | withdrawn; kanal whatsapp | telegram | pos | rms | web | app | kiosk | call_center | other */
+export interface ApiConsentInput {
+  status: "granted" | "withdrawn";
+  at: string;
+  version: string;
+  channel: string;
+}
+
+export interface ApiConsent extends ApiConsentInput {
+  recordedBy?: string;
+  recordedAt?: string;
+}
+
+/** POST /v1/customers gövdesi (kılavuz 10, `customers:write` kapsamı). Gönderilmeyen izin olduğu gibi kalır; yalnız izinleri güncellemek için name + phone yine zorunludur. */
 export interface ApiCustomerCreate {
-  externalId: string;
-  store: string;
+  stores: string[];
   name: string;
   phone: string;
-  address: { text: string; neighborhood?: string; district?: string; city?: string; lat?: number; lng?: number };
-  consent: { kvkk: { accepted: true; at: string; version: string; channel: string }; marketing: { accepted: boolean; at: string | null } };
+  address?: { text: string; title?: string; neighborhood?: string; district?: string; city?: string; detail?: string; lat?: number; lng?: number };
+  consents?: { kvkk?: ApiConsentInput; marketing?: ApiConsentInput };
+}
+
+export interface ApiCustomerRegistration {
+  phone: string;
+  created: string[];
+  existing: string[];
+  consents?: { kvkk: ApiConsent | null; marketing: ApiConsent | null };
+  consentResults?: { kvkk?: "applied" | "unchanged" | "stale"; marketing?: "applied" | "unchanged" | "stale" };
 }
 
 export class SuitableClient {
@@ -246,8 +265,8 @@ export class SuitableClient {
       throw err;
     }
   }
-  /** Yeni müşteri kaydı (uç henüz yayınlanmadı; bkz. ApiCustomerCreate). */
-  createCustomer(body: ApiCustomerCreate): Promise<unknown> {
+  /** Müşteri kaydı ve KVKK / pazarlama onayı (telefon kayıtlıysa yalnız onaylar işlenir). */
+  createCustomer(body: ApiCustomerCreate): Promise<ApiCustomerRegistration> {
     return this.request("POST", "/customers", body);
   }
   createOrder(body: ApiOrderBody): Promise<ApiOrderResult> {

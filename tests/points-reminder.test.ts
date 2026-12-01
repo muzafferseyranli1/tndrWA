@@ -39,6 +39,8 @@ describe("hatırlatma turu", () => {
     monthCount?: number;
     points?: number;
     kind?: "found" | "unavailable";
+    /** Suitable'daki pazarlama izni: granted (varsayılan) | withdrawn | none (kayıt yok) */
+    consent?: "granted" | "withdrawn" | "none";
   }
   function setup(o: Opts) {
     const marked: number[] = [];
@@ -57,7 +59,12 @@ describe("hatırlatma turu", () => {
       },
     } as unknown as PrismaClient;
     const cloud = { sendText: async (_a: string, _b: string, body: string) => (sent.push(body), "wamid.X") } as unknown as Messenger;
-    const wallet: WalletLookup = async () => (o.kind === "unavailable" ? { kind: "unavailable" } : { kind: "found", customer: { loyalty: { points: o.points ?? 517, redeemablePoints: o.points ?? 517, pointValue: 1 } } });
+    const at = "2026-11-20T10:00:00.000Z";
+    const marketing = o.consent === "none" ? null : { status: o.consent ?? "granted", at, version: "iys-v1", channel: "whatsapp" };
+    const wallet: WalletLookup = async () =>
+      o.kind === "unavailable"
+        ? { kind: "unavailable" }
+        : { kind: "found", customer: { loyalty: { points: o.points ?? 517, redeemablePoints: o.points ?? 517, pointValue: 1 }, consents: { kvkk: null, marketing: marketing as never } } };
     return { run: () => runPointsReminders(db, cloud, wallet, now), marked, sent };
   }
 
@@ -89,6 +96,13 @@ describe("hatırlatma turu", () => {
       const s = setup(o);
       assert.equal(await s.run(), 0);
       assert.deepEqual([s.sent.length, s.marked.length], [0, 1], JSON.stringify(o));
+    }
+  });
+  it("Suitable'da pazarlama izni yoksa (geri çekilmiş ya da hiç kaydedilmemiş) gönderilmez", async () => {
+    for (const consent of ["withdrawn", "none"] as const) {
+      const s = setup({ consent });
+      assert.equal(await s.run(), 0);
+      assert.deepEqual([s.sent.length, s.marked.length], [0, 1], consent);
     }
   });
   it("aylık sınır dolduysa gönderilmez (sınır artırılırsa pencere içinde gidebilsin diye işaretlenmez)", async () => {

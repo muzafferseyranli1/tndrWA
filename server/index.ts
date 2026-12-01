@@ -54,7 +54,7 @@ import { cancelMoreCategories, handleMenuReply } from "./services/menu-message";
 import { setCartChangedHook } from "./services/order-edit";
 import { handleRegistration, hasOpenRegistration, offerRegistration, runRegistrationTimeouts, setRegistrationDeps } from "./services/registration";
 import { signupRouter } from "./routes/signup";
-import { handleReminderOptOut, startPointsReminders } from "./services/points-reminder";
+import { handleReminderOptOut, setOptOutHook, startPointsReminders } from "./services/points-reminder";
 import { pointsReminderRouter } from "./routes/points-reminder";
 import { setDeliveryPointsProvider } from "./services/order-messages";
 import { handlePointsInquiry, setNotFoundOffer, setWalletLookup } from "./services/points-inquiry";
@@ -121,6 +121,7 @@ async function main() {
   setDeliveryPointsProvider((orderId) => suitableSync.deliveryPointsText(orderId));
   setRegistrationDeps({ wallet: (brandId, waId) => suitableSync.customerWallet(brandId, waId) });
   setNotFoundOffer(offerRegistration);
+  setOptOutHook((customerId, channel) => suitableSync.queueMarketingWithdrawal(customerId, channel));
   // Sepet değişince (ürün ekleme/çıkarma, ek sepet) POS'a yazılmış sipariş PATCH ile güncellenir
   setCartChangedHook((orderId) => suitableSync.scheduleOrderUpdate(orderId));
   // Kupon/puan/hediye hakkı (loyalty:redeem): numara platform tarafından doğrulanmış müşterilere (WhatsApp; Telegram'da kişi kartı gönderenle aynı) sipariş sonunda sorulur

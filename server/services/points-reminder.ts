@@ -115,6 +115,12 @@ export async function runPointsReminders(db: PrismaClient, cloud: Messenger | nu
       if (order.channel === "whatsapp" && (await sentThisMonth(db, order.brandId, now)) >= cfg.monthlyLimit) continue; // sınır doldu (sınır artırılırsa pencere içindekiler gider)
       const res = await wallet(order.brandId, order.customer.waId);
       if (res.kind === "off" || res.kind === "unavailable") continue; // sonraki turda yeniden denenir
+      // Yeni siparişe teşvik eden mesaj ticari iletidir: yalnız Suitable'da pazarlama izni "granted" olan müşteriye, gönderimden hemen önce sorgulanarak gönderilir
+      // (izin yok ya da bilgi yok = gönderilmez; izin sonradan verilirse bu sipariş için tekrar bakılmaz)
+      if (!(res.kind === "found" && res.customer.consents?.marketing?.status === "granted")) {
+        await done();
+        continue;
+      }
       const loyalty = res.kind === "found" ? res.customer.loyalty : null;
       const points = loyalty?.redeemablePoints ?? 0;
       const value = loyalty?.pointValue ?? 0;
@@ -137,6 +143,12 @@ export async function runPointsReminders(db: PrismaClient, cloud: Messenger | nu
   }
   if (sent) logger.info({ sent }, "Puan hatırlatmaları gönderildi");
   return sent;
+}
+
+let optOutHook: ((customerId: number, channel: string) => Promise<void>) | null = null;
+/** Müşteri hatırlatmayı reddedince çağrılır (Suitable'a pazarlama izni geri çekmesi yazmak için). */
+export function setOptOutHook(fn: ((customerId: number, channel: string) => Promise<void>) | null): void {
+  optOutHook = fn;
 }
 
 /** "istemiyorum", "hatırlatma göndermeyin" gibi kısa ret yanıtı mı? */
@@ -163,6 +175,12 @@ export async function handleReminderOptOut(db: PrismaClient, cloud: Messenger | 
     const recent = await db.order.count({ where: { customerId: customer.id, brandId: brand.id, pointsReminderAt: { gte: new Date(now.getTime() - 3 * WINDOW_MS) } } });
     if (!explicit && !recent) return false;
     await db.customer.update({ where: { id: customer.id }, data: { pointsReminderOptOut: true } });
+    // Kampanya mesajı izni Suitable'da da geri çekilir (kuyruğa alınır; yazılamazsa tekrar denenir)
+    try {
+      await optOutHook?.(customer.id, message.channel);
+    } catch (err) {
+      logger.warn({ err: (err as Error).message }, "İzin geri çekmesi kuyruğa alınamadı");
+    }
     const to = addrOf(brand, customer, message.channel);
     if (cloud && to && (cloud.can?.(to[0]) ?? true)) {
       const body = "Tamam, puan hatırlatması göndermeyeceğiz. Puanınızı istediğiniz zaman \"puanım\" yazarak öğrenebilirsiniz. 🙂";
