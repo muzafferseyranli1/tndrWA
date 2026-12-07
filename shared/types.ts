@@ -116,6 +116,8 @@ export interface MessageTemplateDto {
 }
 
 export interface ChatConversationDto {
+  brandId: number;
+  brandName: string;
   customerId: number;
   name: string | null;
   phone: string | null;
@@ -136,7 +138,7 @@ export interface ChatMessageDto {
   direction: "IN" | "OUT";
   type: string;
   body: string;
-  /** IN: RECEIVED | OUT: SENT, DELIVERED, READ, FAILED */
+  /** IN: RECEIVED (okunmadı), SEEN (panelde açıldı) | OUT: SENT, DELIVERED, READ, FAILED */
   status: string;
   error: string | null;
   orderId: number | null;

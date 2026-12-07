@@ -46,6 +46,9 @@ async function windowOf(db: PrismaClient, brandId: number, customerId: number, n
   return { open: end.getTime() > now.getTime(), endsAt: end.toISOString() };
 }
 
+/** Okunmamış: personelin henüz açmadığı gelen mesaj. Okunma bilgisi mesajda tutulur (marka başına); readAt yalnız eski kayıtlar için sınırdır. */
+const unreadWhere = (brandId: number, c: Pick<Customer, "id" | "readAt">) => ({ brandId, customerId: c.id, direction: "IN", status: "RECEIVED", ...(c.readAt ? { createdAt: { gt: c.readAt } } : {}) });
+
 /** Sipariş verildikten biraz önce yazılmış istek de ("soğan olmasın") nota eklenebilsin */
 const NOTE_LOOKBACK_MS = 15 * 60 * 1000;
 
@@ -58,9 +61,11 @@ export function chatRouter(db: PrismaClient, cloud: Messenger | null): Router {
 
   // Konuşma listesi: son mesaja göre yeniden eskiye, okunmamış sayısıyla
   router.get("/conversations", async (req, res) => {
-    const brand = await resolveBrand(db, req.query.brandId);
-    if (!brand) return res.status(404).json({ error: "Marka bulunamadı." });
-    const groups = await db.message.groupBy({ by: ["customerId"], where: { brandId: brand.id }, _max: { createdAt: true }, orderBy: { _max: { createdAt: "desc" } }, take: 100 });
+    // brandId=all: tüm markaların konuşmaları tek listede
+    const brand = req.query.brandId === "all" ? null : await resolveBrand(db, req.query.brandId);
+    if (!brand && req.query.brandId !== "all") return res.status(404).json({ error: "Marka bulunamadı." });
+    const brandNames = new Map((await db.brand.findMany({ select: { id: true, name: true } })).map((b) => [b.id, b.name]));
+    const groups = await db.message.groupBy({ by: ["brandId", "customerId"], where: brand ? { brandId: brand.id } : {}, _max: { createdAt: true }, orderBy: { _max: { createdAt: "desc" } }, take: 100 });
     const customers = await db.customer.findMany({ where: { id: { in: groups.map((g) => g.customerId) } } });
     const byId = new Map<number, Customer>(customers.map((c) => [c.id, c]));
     const now = new Date();
@@ -69,11 +74,13 @@ export function chatRouter(db: PrismaClient, cloud: Messenger | null): Router {
     for (const g of groups) {
       const c = byId.get(g.customerId);
       if (!c) continue;
-      const last = await db.message.findFirst({ where: { brandId: brand.id, customerId: c.id }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
+      const last = await db.message.findFirst({ where: { brandId: g.brandId, customerId: c.id }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
       if (!last) continue;
-      const unread = await db.message.count({ where: { brandId: brand.id, customerId: c.id, direction: "IN", ...(c.readAt ? { createdAt: { gt: c.readAt } } : {}) } });
-      const win = await windowOf(db, brand.id, c.id, now);
+      const unread = await db.message.count({ where: unreadWhere(g.brandId, c) });
+      const win = await windowOf(db, g.brandId, c.id, now);
       out.push({
+        brandId: g.brandId,
+        brandName: brandNames.get(g.brandId) ?? "",
         customerId: c.id,
         name: c.name,
         phone: c.waId,
@@ -83,7 +90,7 @@ export function chatRouter(db: PrismaClient, cloud: Messenger | null): Router {
         lastAt: last.createdAt.toISOString(),
         unread,
         windowOpen: win.open,
-        channel: asChannel(last.direction === "IN" ? last.channel : await replyChannel(db, brand.id, c)),
+        channel: asChannel(last.direction === "IN" ? last.channel : await replyChannel(db, g.brandId, c)),
       });
     }
     res.json(out);
@@ -94,7 +101,7 @@ export function chatRouter(db: PrismaClient, cloud: Messenger | null): Router {
     if (!brand) return res.status(404).json({ error: "Marka bulunamadı." });
     const customers = await db.customer.findMany({ where: { messages: { some: { brandId: brand.id, direction: "IN" } } } });
     let count = 0;
-    for (const c of customers) count += await db.message.count({ where: { brandId: brand.id, customerId: c.id, direction: "IN", ...(c.readAt ? { createdAt: { gt: c.readAt } } : {}) } });
+    for (const c of customers) count += await db.message.count({ where: unreadWhere(brand.id, c) });
     res.json({ count });
   });
 
@@ -106,7 +113,7 @@ export function chatRouter(db: PrismaClient, cloud: Messenger | null): Router {
     if (!customer) return res.status(404).json({ error: "Müşteri bulunamadı." });
 
     const recent = await db.message.findMany({ where: { brandId: brand.id, customerId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 200 });
-    if (req.query.read === "1") await db.customer.update({ where: { id: customerId }, data: { readAt: new Date() } });
+    if (req.query.read === "1") await db.message.updateMany({ where: { brandId: brand.id, customerId, direction: "IN", status: "RECEIVED" }, data: { status: "SEEN" } });
     const win = await windowOf(db, brand.id, customerId);
     const order = await openOrder(db, brand.id, customerId);
     const dto: ChatThreadDto = {

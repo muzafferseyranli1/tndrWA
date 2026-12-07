@@ -126,6 +126,9 @@ export default function HelpPage() {
             Sipariş kartındaki <B>Yazış</B> düğmesi, sayfadan ayrılmadan o müşterinin yazışmasını açar. Tüm konuşmalar üst menüdeki <B>Yazışma</B> sayfasında da var.
           </p>
           <p>
+            <B>Yazışma</B> sayfasında Tandır ve Pide konuşmaları tek listededir; her satırda marka etiketi yazar ve yanıt o markanın numarasından gider. Telefonda konuşmaya dokununca tam ekran açılır, <B>← Geri</B> (ya da telefonun geri tuşu) listeye döndürür.
+          </p>
+          <p>
             <B>24 saat kuralı</B> (WhatsApp kuralı): müşteri son 24 saatte size yazmadıysa serbest mesaj gönderemezsiniz; kutu kapalı görünür. Müşteri yazınca yeniden açılır. Sipariş veren müşteri yeni yazmış olduğu için sipariş süresince pencere açıktır.
           </p>
           <p>

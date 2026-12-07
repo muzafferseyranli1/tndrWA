@@ -99,7 +99,7 @@ export default function ChatThread({ brandId, customerId, maxHeight = "28rem", o
                   <div className="font-medium">{nameOf(thread.customer)}</div>
                   <div className="text-xs text-slate-500">{thread.customer.phone ? `+${thread.customer.phone}` : "telefon yok"}</div>
                 </div>
-                <div className="flex-1 space-y-2 overflow-y-auto px-4 py-3" style={{ maxHeight }}>
+                <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 py-3" style={{ maxHeight }}>
                   {thread.messages.map((m) => (
                     <div key={m.id} className={`flex ${m.direction === "OUT" ? "justify-end" : "justify-start"}`}>
                       <div className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm ${m.direction === "OUT" ? "bg-brand-500 text-white" : "bg-slate-100 text-slate-900"}`}>
@@ -147,8 +147,8 @@ export default function ChatThread({ brandId, customerId, maxHeight = "28rem", o
                       rows={2}
                       maxLength={1000}
                       disabled={!thread.windowOpen}
-                      placeholder={thread.windowOpen ? "Mesaj yazın (Enter gönderir, Shift+Enter yeni satır)" : "Pencere kapalı"}
-                      className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 disabled:bg-slate-50"
+                      placeholder={thread.windowOpen ? "Mesaj yazın" : "Pencere kapalı"}
+                      className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-base outline-none md:text-sm focus:border-brand-500 disabled:bg-slate-50"
                     />
                     <div className="flex flex-col gap-2">
                       <button disabled={sending || !thread.windowOpen || !draft.trim()} onClick={() => send("send")} className="rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white hover:bg-brand-600 disabled:opacity-40">

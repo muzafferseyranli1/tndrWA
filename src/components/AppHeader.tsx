@@ -113,7 +113,7 @@ export default function AppHeader() {
           >
             Yardım
           </Link>
-          {brands && brand && (
+          {brands && brand && pathname !== "/chat" && (
             <select
               value={brand.id}
               onChange={(e) => select(Number(e.target.value))}

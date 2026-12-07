@@ -124,7 +124,7 @@ model Customer {
   updatedAt DateTime @updatedAt
   orders    Order[]
   messages  Message[]
-  // Personelin yazışmayı en son okuduğu an (okunmamış sayısı için); marka başına değil müşteri başına
+  // Eski okunma sınırı (artık güncellenmez; okunma bilgisi Message.status = SEEN ile marka başına tutulur)
   readAt    DateTime?
   // Aydınlatma metni bağlantısı müşteriye ilk kez ne zaman gönderildi (her mesajda tekrarlanmaz)
   noticeSentAt DateTime?
@@ -238,7 +238,7 @@ model Message {
   channel     String   @default("whatsapp")
   // Meta mesaj kimliği (Telegram'da "tg:<marka>:<sohbet>:<mesaj>"); giden mesajın teslim durumu bu kimlikle eşlenir
   waMessageId String?  @unique
-  // IN: RECEIVED | OUT: SENT | DELIVERED | READ | FAILED
+  // IN: RECEIVED (okunmadı) | SEEN (panelde açıldı) ; OUT: SENT | DELIVERED | READ | FAILED
   status      String
   error       String?
   orderId     Int?
