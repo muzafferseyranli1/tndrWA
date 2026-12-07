@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import AppHeader from "@/components/AppHeader";
+import ConnectionTabs from "@/components/ConnectionTabs";
 import { api } from "@/lib/api";
 import { useBrands } from "@/lib/brand";
 import type { BrandDto } from "@shared/types";
@@ -20,7 +21,7 @@ function BrandCard({ brand, onSaved }: { brand: BrandDto; onSaved: () => void })
     try {
       await api(`/api/brands/${brand.id}`, {
         method: "PATCH",
-        json: { name: form.get("name"), metaCatalogId: form.get("metaCatalogId"), waSession: form.get("waSession"), waPhoneNumberId: form.get("waPhoneNumberId") },
+        json: { name: form.get("name"), metaCatalogId: form.get("metaCatalogId"), waPhoneNumberId: form.get("waPhoneNumberId") },
       });
       setMessage({ ok: true, text: "Kaydedildi." });
       onSaved();
@@ -49,10 +50,6 @@ function BrandCard({ brand, onSaved }: { brand: BrandDto; onSaved: () => void })
         </span>
       </label>
       <label className="block text-sm">
-        <span className="mb-1 block text-slate-600">WhatsApp (WAHA) oturum adı</span>
-        <input name="waSession" defaultValue={brand.waSession ?? ""} placeholder="Henüz girilmedi (örn. tandir)" className={field} />
-      </label>
-      <label className="block text-sm">
         <span className="mb-1 block text-slate-600">Resmi WhatsApp (Cloud API) telefon numarası kimliği</span>
         <input name="waPhoneNumberId" inputMode="numeric" defaultValue={brand.waPhoneNumberId ?? ""} placeholder="Henüz girilmedi" className={field} />
         <span className="mt-1 block text-xs text-slate-500">Meta uygulamasındaki &quot;Phone number ID&quot; (yalnızca rakam). Resmi API&apos;den gelen mesaj ve siparişler bu kimlikle markaya eşlenir.</span>
@@ -74,12 +71,13 @@ export default function BrandsPage() {
     <>
       <AppHeader />
       <main className="mx-auto max-w-5xl px-4 py-6">
+        <ConnectionTabs />
         <h1 className="mb-1 text-2xl font-semibold">Markalar</h1>
         <p className="mb-4 text-sm text-slate-500">Her markanın kendi menüsü, Meta kataloğu ve WhatsApp numarası vardır.</p>
         {!brands && <p className="text-slate-500">Yükleniyor…</p>}
         <div className="grid gap-4 md:grid-cols-2">
           {brands?.map((b) => (
-            <BrandCard key={`${b.id}-${b.metaCatalogId}-${b.name}-${b.waSession}-${b.waPhoneNumberId}`} brand={b} onSaved={() => void reload()} />
+            <BrandCard key={`${b.id}-${b.metaCatalogId}-${b.name}-${b.waPhoneNumberId}`} brand={b} onSaved={() => void reload()} />
           ))}
         </div>
       </main>

@@ -105,7 +105,7 @@ export default function HelpPage() {
 
         <Section id="duzenle" title="3. Düzenleme, adres, iptal">
           <p>
-            <B>Düzenle</B> düğmesi, müşteri adımları bitmiş ve sipariş &quot;Yeni&quot; ya da &quot;Hazırlanıyor&quot;dayken görünür. Adet değiştirebilir, ürün ekleyip çıkarabilir, ödeme şeklini, adresi ve sipariş notunu değiştirebilirsiniz. Ödeme şekli değişince indirim yeniden hesaplanır.
+            <B>Düzenle</B> düğmesi, müşteri adımları bitmiş ve sipariş &quot;Yeni&quot; ya da &quot;Hazırlanıyor&quot;dayken görünür. Adet değiştirebilir, ürün ekleyip çıkarabilir, ödeme şeklini, adresi ve sipariş notunu değiştirebilirsiniz. Ödeme şekli değişince indirim yeniden hesaplanır. Sipariş notundaki değişiklik POS&apos;a da gider; adres ve ödeme şekli değişikliğini POS&apos;ta ayrıca düzeltin.
           </p>
           <p>
             Değişiklikten sonra kartta <B>&quot;Müşteriye güncel özeti gönder&quot;</B> çıkar; basınca müşteriye yeni tutar ve ürünler gider. Unutmayın, müşteri haberdar olmadan tutar değişmesin.
@@ -128,6 +128,9 @@ export default function HelpPage() {
           <p>
             <B>24 saat kuralı</B> (WhatsApp kuralı): müşteri son 24 saatte size yazmadıysa serbest mesaj gönderemezsiniz; kutu kapalı görünür. Müşteri yazınca yeniden açılır. Sipariş veren müşteri yeni yazmış olduğu için sipariş süresince pencere açıktır.
           </p>
+          <p>
+            Müşteri isteğini sepet yerine sohbete yazdıysa (ör. &quot;soğan olmasın&quot;) mesajın altındaki <B>📝 Sipariş notuna ekle</B> düğmesine basın; not açık siparişe ve POS&apos;a gider.
+          </p>
           <p>Mesajın yanındaki işaretler: ✓ gönderildi, ✓✓ iletildi, mavi ✓✓ okundu, ⚠ gitmedi (sebebi yazar).</p>
         </Section>
 
@@ -136,7 +139,7 @@ export default function HelpPage() {
             Siparişler POS&apos;a <B>Suitable API</B> ile yazılır ve <B>indirimi POS/RMS kampanyaları belirler</B> (ör. nakit ve kapıda kartta paket servis %15; yemek kartlarında indirim yoktur). Müşteri ödeme şeklini seçince sistem POS&apos;a sorar, indirim siparişe yazılır ve karttaki tutarlar POS&apos;un tutarıyla aynıdır. Kampanyayı değiştirmek için <B>RMS&apos;te</B> kampanya tanımını düzenleyin; panelde kampanya düzenlenmez.
           </p>
           <p>
-            Ödeme şekline bağlı bir kampanya POS&apos;ta müşterinin gördüğünden farklı uygulanırsa müşteriye &quot;kampanya uygulandı&quot; mesajı gider. Panelde <B>Ödeme şekilleri</B> sayfasındaki &quot;İndirim %&quot; alanı yalnız Chrome eklentisi yönteminde kullanılır, Suitable API yönteminde işlevsizdir.
+            Ödeme şekline bağlı bir kampanya POS&apos;ta müşterinin gördüğünden farklı uygulanırsa müşteriye &quot;kampanya uygulandı&quot; mesajı gider.
           </p>
           <p>
             <B>Kupon ve puan:</B> müşterinin kullanabileceği bir kuponu, puanı ya da hediye hakkı varsa adres bilgisinden sonra WhatsApp&apos;ta kullanmak isteyip istemediği sorulur; yanıt vermezse sipariş indirimsiz tamamlanır. Kampanya kuponları (koşul sağlanınca kendiliğinden uygulananlar) sorulmaz.
@@ -187,19 +190,19 @@ export default function HelpPage() {
           <Section id="yonetici" title="9. Yönetici işleri">
             <ul className="list-disc space-y-1.5 pl-5">
               <li>
-                <B>Ürünler</B>: fiyat, açıklama, görsel. Durum: <B>Aktif</B>, <B>Bugün tükendi</B> (ertesi sabah 05:00&apos;te kendiliğinden geri açılır), <B>Pasif</B> (katalogdan kalkar). Tükendi/geri açma kataloğa hemen gider; fiyat, ad, görsel gibi diğer değişiklikler WhatsApp kataloğuna <B>&quot;Meta&apos;ya gönder&quot;</B> ile yansır. Ürün satırındaki rozet gönderim durumunu gösterir.
+                <B>Ürünler</B>: fiyat, açıklama, görsel. Durum: <B>Aktif</B>, <B>Bugün tükendi</B> (ertesi sabah 05:00&apos;te kendiliğinden geri açılır), <B>Pasif</B> (katalogdan kalkar). Tükendi/geri açma kataloğa hemen gider; POS&apos;tan gelen fiyat ve stok değişiklikleri ile bekleyen diğer değişiklikler 10 dakika içinde kendiliğinden gider (beklemek istemezseniz <B>&quot;Meta&apos;ya gönder&quot;</B>). Ürün satırındaki rozet gönderim durumunu gösterir.
               </li>
               <li>
                 <B>Seçenek grupları</B>: porsiyon, acı/acısız gibi müşteriye sepetten sonra sorulan seçimler ve ek ücretleri.
               </li>
               <li>
-                <B>Müşteriler</B>: müşteri listesi ve içe aktarma; <B>Değerlendirmeler</B>: teslim sonrası puanlar, düşük puanlı müşteriler aranacaklar listesinde. Kanallar ve QR&apos;daki &quot;Bizi değerlendirin&quot; satırına Google yorum bağlantısını girerseniz değerlendirmeyi gönderen herkese (puanı ne olursa olsun) &quot;Google&apos;da değerlendirin&quot; düğmesi çıkar.
+                <B>Müşteriler</B>: müşteri listesi ve masadaki QR ile kayıt; <B>Değerlendirmeler</B>: teslim sonrası puanlar, düşük puanlı müşteriler aranacaklar listesinde. Kanallar ve QR&apos;daki &quot;Bizi değerlendirin&quot; satırına Google yorum bağlantısını girerseniz değerlendirmeyi gönderen herkese (puanı ne olursa olsun) &quot;Google&apos;da değerlendirin&quot; düğmesi çıkar.
               </li>
               <li>
                 <B>Raporlar</B>: tarih aralığına göre günlük ciro, ödeme şekli dağılımı, en çok satan ürünler ve saate göre sipariş yoğunluğu.
               </li>
               <li>
-                <B>Ayarlar</B>: Saatler ve sepet (çalışma saatleri, minimum sepet), Ödeme şekilleri (sıra ve adlar; indirimi POS belirler), Mesajlar (müşteriye giden tüm metinler ve katalog mesajının görseli), Kanallar ve QR, Markalar, WhatsApp bağlantısı, İşletme/KVKK (gizlilik bilgileri, veri silme talepleri, saklama süreleri), Yedekler (her gece otomatik, indirilebilir).
+                <B>Ayarlar</B>: Saatler ve sepet (çalışma saatleri, minimum sepet), Ödeme şekilleri (sıra ve adlar; indirimi POS belirler), Mesajlar (müşteriye giden tüm metinler ve katalog mesajının görseli), Kanallar ve QR, Bağlantılar (POS, WhatsApp, markalar), İşletme/KVKK (gizlilik bilgileri, veri silme talepleri, saklama süreleri), Yedekler (her gece otomatik, indirilebilir).
               </li>
               <li>
                 <B>Personel</B>: her çalışana ayrı hesap açın. <B>Kullanıcı</B> rolü yalnız Siparişler, Yazışma ve bu kılavuzu görür; <B>Yönetici</B> her şeyi. Hesabı pasife alınan kişinin oturumu hemen kapanır.

@@ -199,6 +199,16 @@ export class SyncCoordinator {
     this.availability.set(brandId, { ids: all, timer: setTimeout(() => void this.flushAvailability(brandId), this.debounceMs) });
   }
 
+  /**
+   * POS menü eşitlemesinden sonra: markanın "bekliyor" durumundaki ürünlerini (POS'tan gelen fiyat/stok değişikliği ya da
+   * daha önce gönderilememiş olan) kataloğa gönderir; genel otomatik eşitleme kapalıyken de çalışır. Gönderim başarısız olursa
+   * ürün "bekliyor" kalır ve sonraki eşitlemede yeniden denenir; "hata" durumundakiler (ör. görselsiz) tekrar tekrar gönderilmez.
+   */
+  async pushPending(brandId: number): Promise<void> {
+    const pending = await this.db.product.findMany({ where: { brandId, metaSyncState: "PENDING" }, select: { id: true } });
+    if (pending.length) this.pushAvailability(brandId, pending.map((p) => p.id));
+  }
+
   private async flushAvailability(brandId: number): Promise<void> {
     const entry = this.availability.get(brandId);
     if (!entry) return;

@@ -5,6 +5,10 @@ import type { PublicSignupDto } from "@shared/types";
 import { POINTS_TEXT } from "@shared/points";
 
 const SIGNUP_TEXT = "Kayıt olmak istiyorum.";
+const REVIEW_BRANDS = [
+  { code: "tandir", label: "Yerinde Tandır'ı değerlendirin" },
+  { code: "pide", label: "Yerinde Pide'yi değerlendirin" },
+];
 
 /** Masadaki QR'ın açtığı sayfa: yeni kayıt ve puan sorgulama; ikisi de WhatsApp'ı hazır mesajla açar (numara WhatsApp'ta doğrulanır). */
 export default function SignupLanding() {
@@ -45,6 +49,14 @@ export default function SignupLanding() {
           </a>
         </>
       )}
+
+      <nav aria-label="Bizi değerlendirin" className="mt-4 flex flex-col gap-2 border-t border-slate-200 pt-4">
+        {REVIEW_BRANDS.map((b) => (
+          <a key={b.code} href={`/m/${b.code}/degerlendir`} className="flex min-h-12 w-full items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-3 text-center font-medium text-slate-700 active:scale-[0.98]">
+            ⭐ {b.label}
+          </a>
+        ))}
+      </nav>
     </main>
   );
 }

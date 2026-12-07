@@ -2,17 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import AppHeader from "@/components/AppHeader";
+import ConnectionTabs from "@/components/ConnectionTabs";
 import { api } from "@/lib/api";
 import { useBrands } from "@/lib/brand";
 
-interface Status {
-  configured: boolean;
-  session: string | null;
-  status: string | null;
-  me: string | null;
-  error: string | null;
-  blockers: string[];
-}
 interface CloudStatus {
   webhookConfigured: boolean;
   tokenSet: boolean;
@@ -32,24 +25,12 @@ interface EventDetail extends EventRow {
   body: unknown;
 }
 
-const statusText: Record<string, { text: string; cls: string }> = {
-  WORKING: { text: "Bağlı", cls: "bg-green-100 text-green-800" },
-  SCAN_QR_CODE: { text: "QR bekleniyor", cls: "bg-amber-100 text-amber-800" },
-  STARTING: { text: "Başlıyor", cls: "bg-blue-100 text-blue-800" },
-  STOPPED: { text: "Durdu", cls: "bg-slate-200 text-slate-700" },
-  FAILED: { text: "Bağlantı yok (QR süresi dolmuş olabilir)", cls: "bg-red-100 text-red-700" },
-  NOT_CREATED: { text: "Oturum yok", cls: "bg-slate-200 text-slate-700" },
-};
-
 export default function WhatsappPage() {
   const { brand } = useBrands();
   const brandId = brand?.id;
-  const [status, setStatus] = useState<Status | null>(null);
   const [events, setEvents] = useState<EventRow[]>([]);
   const [detail, setDetail] = useState<EventDetail | null>(null);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [tick, setTick] = useState(0);
   const [cloud, setCloud] = useState<CloudStatus | null>(null);
   const [sendMsg, setSendMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [sending, setSending] = useState(false);
@@ -57,10 +38,7 @@ export default function WhatsappPage() {
   const refresh = useCallback(async () => {
     if (brandId === undefined) return;
     try {
-      const [s, e] = await Promise.all([api<Status>(`/api/whatsapp/status?brandId=${brandId}`), api<EventRow[]>(`/api/whatsapp/events?brandId=${brandId}&limit=40`)]);
-      setStatus(s);
-      setEvents(e);
-      setTick((t) => t + 1);
+      setEvents(await api<EventRow[]>(`/api/whatsapp/events?brandId=${brandId}&limit=40`));
       setError("");
     } catch (err) {
       setError((err as Error).message);
@@ -76,27 +54,12 @@ export default function WhatsappPage() {
       .catch((err: Error) => setError(err.message));
   }, [brandId]);
 
-  // Durum ve olaylar 4 saniyede bir yenilenir (QR taranınca "Bağlı"ya dönmesi için)
   useEffect(() => {
-    setStatus(null);
     setDetail(null);
     void refresh();
-    const id = window.setInterval(() => void refresh(), 4000);
+    const id = window.setInterval(() => void refresh(), 15_000);
     return () => window.clearInterval(id);
   }, [refresh]);
-
-  async function control(action: "start" | "stop") {
-    setBusy(true);
-    setError("");
-    try {
-      await api(`/api/whatsapp/${action}`, { method: "POST", json: { brandId } });
-      await refresh();
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function sendTest(event: React.FormEvent<HTMLFormElement>, catalog = false) {
     event.preventDefault();
@@ -121,47 +84,15 @@ export default function WhatsappPage() {
     }
   }
 
-  const st = status?.status ? statusText[status.status] ?? { text: status.status, cls: "bg-slate-200 text-slate-700" } : null;
-
   return (
     <>
       <AppHeader />
       <main className="mx-auto max-w-5xl px-4 py-6">
+        <ConnectionTabs />
         <h1 className="mb-1 text-2xl font-semibold">WhatsApp{brand ? ` · ${brand.name}` : ""}</h1>
-        <p className="mb-4 text-sm text-slate-500">Bu markanın WhatsApp numarasını (WhatsApp Business uygulaması) panele bağlar. Telefon en az 14 günde bir internete bağlanmalı.</p>
+        <p className="mb-4 text-sm text-slate-500">Bu markanın resmi WhatsApp hattının durumu ve deneme mesajı.</p>
 
         {error && <p role="alert" className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-        {status && status.blockers.length > 0 && <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">Bağlantı kapalı: {status.blockers.join("; ")}.</p>}
-        {status?.error && <p className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">WAHA: {status.error}</p>}
-
-        {status?.configured && (
-          <section className="mb-6 rounded-xl border border-slate-200 bg-white p-4">
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="font-medium">Oturum: <code>{status.session}</code></span>
-              {st && <span className={`rounded-full px-2 py-0.5 text-xs ${st.cls}`}>{st.text}</span>}
-              {status.me && <span className="text-sm text-slate-600">{status.me}</span>}
-              <div className="ml-auto flex gap-2">
-                <button disabled={busy} onClick={() => control("start")} className="rounded-lg bg-brand-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-600 disabled:opacity-50">
-                  {status.status === "NOT_CREATED" ? "Bağlantıyı oluştur" : "Başlat"}
-                </button>
-                <button disabled={busy} onClick={() => control("stop")} className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50 disabled:opacity-50">
-                  Durdur
-                </button>
-              </div>
-            </div>
-            {status.status === "SCAN_QR_CODE" && (
-              <div className="mt-4 flex flex-wrap items-start gap-6">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/api/whatsapp/qr?brandId=${brandId}&t=${tick}`} alt="WhatsApp QR kodu" className="h-64 w-64 rounded-lg border border-slate-200" />
-                <ol className="list-decimal space-y-1 pl-5 text-sm text-slate-700">
-                  <li>Telefonda <b>WhatsApp Business</b> uygulamasını açın.</li>
-                  <li><b>Ayarlar → Bağlı cihazlar → Cihaz bağla</b>.</li>
-                  <li>Bu QR kodunu okutun (kod yaklaşık 20 saniyede bir yenilenir).</li>
-                </ol>
-              </div>
-            )}
-          </section>
-        )}
 
         {cloud && (
           <section className="mb-6 rounded-xl border border-slate-200 bg-white p-4 text-sm">
@@ -192,8 +123,8 @@ export default function WhatsappPage() {
           </section>
         )}
 
-        <section>
-          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">Son olaylar</h2>
+        <details>
+          <summary className="mb-2 cursor-pointer text-sm text-slate-500">Son olaylar (teknik kayıt)</summary>
           {events.length === 0 ? (
             <p className="text-sm text-slate-500">Henüz olay yok. Bağlantı kurulunca mesajlar ve durum değişiklikleri burada görünür.</p>
           ) : (
@@ -209,7 +140,7 @@ export default function WhatsappPage() {
               ))}
             </ul>
           )}
-        </section>
+        </details>
 
         {detail && (
           <section className="mt-4 rounded-xl border border-slate-200 bg-white p-4">

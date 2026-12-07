@@ -45,7 +45,7 @@ export default function SettingsPage() {
       title: "Satış",
       cards: [
         { href: "/hours", title: "Saatler ve sepet", text: "Çalışma saatleri, kapalıyken davranış, minimum sepet tutarı.", hint: hoursHint },
-        { href: "/payments", title: "Ödeme şekilleri", text: "Nakit, kapıda kart vb. ve indirim oranları." },
+        { href: "/payments", title: "Ödeme şekilleri", text: "Nakit, kapıda kart, yemek kartları." },
       ],
     },
     {
@@ -58,9 +58,7 @@ export default function SettingsPage() {
     {
       title: "Bağlantılar",
       cards: [
-        { href: "/brands", title: "Markalar", text: "Marka başına Meta katalog kimliği ve WhatsApp numara kimliği." },
-        { href: "/pos", title: "POS bağlantısı", text: "Suitable POS eklentisi: menü ve müşteri eşitleme, siparişleri POS'a yazma, eksik zorunlu seçenekler." },
-        { href: "/whatsapp", title: "WhatsApp", text: "WhatsApp bağlantı durumu, deneme mesajı, son olaylar." },
+        { href: "/pos", title: "POS, WhatsApp ve markalar", text: "Suitable POS durumu, WhatsApp hattı, marka kimlikleri." },
       ],
     },
     {

@@ -46,6 +46,16 @@ export function notifyCartChanged(orderId: number): void {
   }
 }
 
+export const MAX_NOTE = 500;
+
+/** İki notu birleştirir; zaten geçen metin tekrar eklenmez. */
+export function joinNotes(current: string, extra: string): string {
+  const a = current.trim();
+  const b = extra.trim();
+  if (!b || a.split(" | ").includes(b)) return a;
+  return [a, b].filter(Boolean).join(" | ").slice(0, MAX_NOTE);
+}
+
 /** Ürünlerden toplamı, ödeme şekli oranı ve kampanyalardan indirimi yeniden hesaplar. */
 export async function recalc(db: Db, orderId: number): Promise<void> {
   const order = await db.order.findUniqueOrThrow({ where: { id: orderId }, include: { items: true } });
@@ -131,6 +141,7 @@ export async function editDetails(db: Db, orderId: number, patch: DetailsPatch):
   if (patch.note !== undefined && patch.note.trim() !== order.note) {
     await db.order.update({ where: { id: orderId }, data: { note: patch.note.trim() } });
     await note(db, orderId, patch.note.trim() ? `Sipariş notu değişti: ${patch.note.trim()}` : "Sipariş notu silindi");
+    notifyCartChanged(orderId); // POS'a yazılmış siparişin notu da güncellenir
   }
   // Adres: müşterinin kayıtlı adreslerinden biri (konumuyla birlikte) ya da elle yazılan yeni adres
   let chosen: { text: string; lat: number | null; lng: number | null } | null = null;

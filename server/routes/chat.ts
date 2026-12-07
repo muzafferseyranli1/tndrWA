@@ -10,6 +10,8 @@ import { recordOutbound } from "../services/outbound";
 import { CloudApiError } from "../services/whatsapp-cloud";
 import { TelegramApiError } from "../services/telegram";
 import { addrOf, type Messenger } from "../services/messenger";
+import { MAX_NOTE, joinNotes, notifyCartChanged } from "../services/order-edit";
+import { MERGE_TARGET_STATUSES, MERGE_WINDOW_MS } from "../services/order-merge";
 
 const MAX_TEXT = 1000;
 const CATALOG_TEXT = "Menümüzü görmek için aşağıdaki düğmeye dokunabilirsiniz.";
@@ -43,6 +45,12 @@ async function windowOf(db: PrismaClient, brandId: number, customerId: number, n
   const end = new Date(lastIn.createdAt.getTime() + SESSION_WINDOW_MS);
   return { open: end.getTime() > now.getTime(), endsAt: end.toISOString() };
 }
+
+/** Sipariş verildikten biraz önce yazılmış istek de ("soğan olmasın") nota eklenebilsin */
+const NOTE_LOOKBACK_MS = 15 * 60 * 1000;
+
+const openOrder = (db: PrismaClient, brandId: number, customerId: number, now = new Date()) =>
+  db.order.findFirst({ where: { brandId, customerId, status: { in: MERGE_TARGET_STATUSES }, createdAt: { gte: new Date(now.getTime() - MERGE_WINDOW_MS) } }, orderBy: { createdAt: "desc" } });
 
 export function chatRouter(db: PrismaClient, cloud: Messenger | null): Router {
   const router = Router();
@@ -100,7 +108,9 @@ export function chatRouter(db: PrismaClient, cloud: Messenger | null): Router {
     const recent = await db.message.findMany({ where: { brandId: brand.id, customerId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 200 });
     if (req.query.read === "1") await db.customer.update({ where: { id: customerId }, data: { readAt: new Date() } });
     const win = await windowOf(db, brand.id, customerId);
+    const order = await openOrder(db, brand.id, customerId);
     const dto: ChatThreadDto = {
+      noteOrder: order ? { id: order.id, note: order.note, since: new Date(order.createdAt.getTime() - NOTE_LOOKBACK_MS).toISOString() } : null,
       customer: { id: customer.id, name: customer.name, phone: customer.waId },
       channel: await replyChannel(db, brand.id, customer),
       messages: recent.reverse().map(toMessageDto),
@@ -155,6 +165,28 @@ export function chatRouter(db: PrismaClient, cloud: Messenger | null): Router {
       res.status(err instanceof CloudApiError ? 502 : 500).json({ error: sendFailureText(e.message, e.code) });
     }
   }
+
+  // Müşterinin yazdığı mesajı açık siparişinin notuna ekler; POS'a yazılmış sipariş de güncellenir
+  router.post("/:customerId/note", async (req, res) => {
+    const parsed = z.object({ brandId: z.number().int().optional(), messageId: z.number().int() }).safeParse(req.body ?? {});
+    if (!parsed.success) return res.status(400).json({ error: "Geçersiz istek." });
+    const brand = await resolveBrand(db, parsed.data.brandId === undefined ? undefined : String(parsed.data.brandId));
+    if (!brand) return res.status(404).json({ error: "Marka bulunamadı." });
+    const customerId = Number(req.params.customerId);
+    const message = Number.isInteger(customerId) ? await db.message.findFirst({ where: { id: parsed.data.messageId, brandId: brand.id, customerId, direction: "IN", type: "text" } }) : null;
+    if (!message) return res.status(404).json({ error: "Mesaj bulunamadı." });
+    const order = await openOrder(db, brand.id, customerId);
+    if (!order) return res.status(409).json({ error: "Notun ekleneceği açık sipariş yok (yola çıkmış ya da kapanmış olabilir)." });
+    const text = message.body.replace(/\s+/g, " ").trim();
+    const note = joinNotes(order.note, text);
+    if (note !== order.note) {
+      if (order.note && note.length >= MAX_NOTE && !note.endsWith(text)) return res.status(409).json({ error: "Sipariş notu dolu; notu sipariş ekranından kısaltın." });
+      await db.order.update({ where: { id: order.id }, data: { note } });
+      await db.orderChange.create({ data: { orderId: order.id, text: `Yazışmadan nota eklendi: ${text}`.slice(0, 300) } });
+      notifyCartChanged(order.id);
+    }
+    res.json({ orderId: order.id, note });
+  });
 
   router.post("/:customerId/send", (req, res) => void send(req, res, "text"));
   router.post("/:customerId/catalog", (req, res) => void send(req, res, "catalog"));

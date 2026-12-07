@@ -10,6 +10,8 @@ import { useBrands } from "@/lib/brand";
 interface NavItem {
   href: string;
   label: string;
+  /** Bu sekmenin kapsadığı diğer sayfalar */
+  also?: string[];
 }
 
 interface NavSection extends NavItem {
@@ -49,8 +51,7 @@ export const NAV: NavSection[] = [
       { href: "/payments", label: "Ödeme şekilleri" },
       { href: "/messages", label: "Mesajlar" },
       { href: "/channels", label: "Kanallar ve QR" },
-      { href: "/brands", label: "Markalar" },
-      { href: "/whatsapp", label: "WhatsApp" },
+      { href: "/pos", label: "Bağlantılar", also: ["/whatsapp", "/brands"] },
       { href: "/staff", label: "Personel" },
       { href: "/business", label: "İşletme/KVKK" },
       { href: "/backups", label: "Yedekler" },
@@ -73,7 +74,7 @@ export default function AppHeader() {
   }, []);
 
   const sections = role === "USER" ? NAV.filter((s) => s.staff) : NAV;
-  const current = sections.find((s) => matches(pathname, s.href) || s.tabs?.some((t) => matches(pathname, t.href)));
+  const current = sections.find((s) => matches(pathname, s.href) || s.tabs?.some((t) => matches(pathname, t.href) || t.also?.some((a) => matches(pathname, a))));
   const tabs = current?.tabs && role !== "USER" ? current.tabs : null;
 
   // Dar ekranda menüler yatay kayar: seçili bölüm ve sekme görünür alana gelsin
@@ -133,7 +134,7 @@ export default function AppHeader() {
         <div className="border-t border-slate-100 bg-slate-50/60">
           <nav className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-4 py-1.5 [scrollbar-width:none]" aria-label={`${current?.label} sekmeleri`}>
             {tabs.map((t) => {
-              const active = pathname === t.href || (t.href !== current?.href && matches(pathname, t.href));
+              const active = pathname === t.href || (t.href !== current?.href && matches(pathname, t.href)) || !!t.also?.includes(pathname);
               return (
                 <Link
                   key={t.href}

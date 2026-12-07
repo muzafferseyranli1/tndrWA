@@ -58,6 +58,20 @@ export default function ChatThread({ brandId, customerId, maxHeight = "28rem", o
     }
   }, [thread]);
 
+  async function addToNote(messageId: number) {
+    setError("");
+    try {
+      await api(`/api/chat/${customerId}/note`, { method: "POST", json: { brandId, messageId } });
+      await loadThread();
+      onChanged?.();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  const noteOrder = thread?.noteOrder ?? null;
+  const inNote = (body: string) => !!noteOrder && noteOrder.note.includes(body.replace(/\s+/g, " ").trim());
+
   async function send(kind: "send" | "catalog") {
     const text = draft.trim();
     if (kind === "send" && !text) return;
@@ -101,6 +115,14 @@ export default function ChatThread({ brandId, customerId, maxHeight = "28rem", o
                           <Ticks m={m} />
                         </div>
                         {m.status === "FAILED" && m.error && <div className="mt-1 rounded bg-red-50 px-2 py-1 text-xs text-red-700">{m.error}</div>}
+                        {noteOrder && m.direction === "IN" && m.type === "text" && m.createdAt >= noteOrder.since &&
+                          (inNote(m.body) ? (
+                            <div className="mt-1 text-xs text-green-700">✓ Sipariş #{noteOrder.id} notunda</div>
+                          ) : (
+                            <button type="button" onClick={() => void addToNote(m.id)} className="mt-1 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                              📝 Sipariş #{noteOrder.id} notuna ekle
+                            </button>
+                          ))}
                       </div>
                     </div>
                   ))}

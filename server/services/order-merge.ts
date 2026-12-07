@@ -1,7 +1,7 @@
 import type { Order, PrismaClient } from "@prisma/client";
 import { formatTRY } from "../../shared/money";
 import { describeOptions } from "./option-format";
-import { notifyCartChanged, recalc } from "./order-edit";
+import { joinNotes, notifyCartChanged, recalc } from "./order-edit";
 
 /** Müşteri sipariş verdikten sonra yeni sepet gönderirse, ürünler bu durumlardaki siparişine eklenebilir (yola çıkmadan önce). */
 export const MERGE_TARGET_STATUSES = ["NEW", "PREPARING"];
@@ -53,7 +53,7 @@ export async function mergeOrderInto(db: PrismaClient, sourceId: number, targetI
     await tx.message.updateMany({ where: { orderId: source.id }, data: { orderId: target.id } });
     for (const line of added) await tx.orderChange.create({ data: { orderId: target.id, text: `Müşteri WhatsApp'tan ekledi: ${line}`.slice(0, 300) } });
     await tx.order.delete({ where: { id: source.id } });
-    await tx.order.update({ where: { id: target.id }, data: { addedPending: true } });
+    await tx.order.update({ where: { id: target.id }, data: { addedPending: true, note: joinNotes(target.note, source.note) } });
     return { added };
   });
   if (result) {

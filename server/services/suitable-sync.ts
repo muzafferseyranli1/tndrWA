@@ -88,8 +88,8 @@ export class SuitableSync {
   cfg: (SuitableEnv & { source: "env" | "panel" }) | null = null;
   client: SuitableClient | null = null;
   private readonly menus = new Map<string, { at: number; menu: ApiMenu; etag: string | null }>();
-  /** Panel fiyatları POS'a göre değişince katalog eşitlemesini tetikler (sunucu açılışında bağlanır) */
-  onPriceChange: (brandId: number) => void = () => undefined;
+  /** POS menüsü eşitlenince markanın bekleyen ürünlerini kataloğa gönderir (sunucu açılışında bağlanır) */
+  onMenuSynced: (brandId: number) => void = () => undefined;
 
   constructor(
     private readonly db: PrismaClient,
@@ -194,13 +194,13 @@ export class SuitableSync {
         const snap = menuToSnapshot(await this.menuOf(store), store);
         if (!snap.products.length) continue;
         await storeSnapshot(this.db, brand.id, snap);
-        if ((await this.syncAvailability(brand.id, snap)) > 0) this.onPriceChange(brand.id);
+        await this.syncAvailability(brand.id, snap);
         const prices = await syncPricesFromPos(this.db, brand.id, snap);
         if (prices.products.length || prices.choices) {
-          this.onPriceChange(brand.id);
           changed += prices.products.length + prices.choices;
           logger.info({ brand: brand.code, products: prices.products.length, choices: prices.choices }, "Suitable menüsünden fiyatlar eşitlendi");
         }
+        this.onMenuSynced(brand.id); // değişiklik olmasa da: önceden gönderilememiş ürünler yeniden denenir
       } catch (err) {
         logger.warn({ brand: brand.code, err: (err as Error).message }, "Suitable menüsü alınamadı");
       }
@@ -662,7 +662,7 @@ export class SuitableSync {
       await this.api().updateOrder(order.suitableId, patch);
       const campaignKurus = mode === "platform" ? Math.round((built.body.pricing?.campaignDiscount ?? 0) * 100) : order.discountKurus;
       await this.db.order.update({ where: { id: orderId }, data: { discountKurus: campaignKurus, ...(mode === "platform" ? { discountNote: evaluation && campaignKurus > 0 ? evaluation.appliedCampaigns.map((c) => c.name).join(" + ").slice(0, 120) : "" } : {}), addedPending: false } });
-      await this.db.orderChange.create({ data: { orderId, text: `POS siparişi güncellendi (${order.posRef ?? "API"}): sepet Suitable'a otomatik yansıdı${built.warnings.length ? ` · uyarı: ${built.warnings.join("; ").slice(0, 200)}` : ""}` } });
+      await this.db.orderChange.create({ data: { orderId, text: `POS siparişi güncellendi (${order.posRef ?? "API"}): değişiklik Suitable'a otomatik yansıdı${built.warnings.length ? ` · uyarı: ${built.warnings.join("; ").slice(0, 200)}` : ""}` } });
       logger.info({ orderId, suitableId: order.suitableId }, "Suitable siparişi güncellendi");
     } catch (err) {
       const e = err as Error | SuitableApiError;

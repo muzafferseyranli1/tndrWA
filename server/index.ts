@@ -126,7 +126,7 @@ async function main() {
   setCartChangedHook((orderId) => suitableSync.scheduleOrderUpdate(orderId));
   // Kupon/puan/hediye hakkı (loyalty:redeem): numara platform tarafından doğrulanmış müşterilere (WhatsApp; Telegram'da kişi kartı gönderenle aynı) sipariş sonunda sorulur
   setLoyaltyProvider({ options: (orderId) => suitableSync.loyaltyOptions(orderId), preview: (orderId, sel) => suitableSync.loyaltyPreview(orderId, sel) });
-  suitableSync.onPriceChange = (brandId) => posPriceChange(brandId);
+  suitableSync.onMenuSynced = (brandId) => posPriceChange(brandId);
   await suitableSync.reload();
   app.use(
     "/api/webhooks",
@@ -203,7 +203,8 @@ async function main() {
   configureNotice(env.publicBaseUrl);
   const coordinator = new SyncCoordinator(db, env.meta, env.publicBaseUrl, env.metaAutoSync);
   const onChange = (brandId: number) => coordinator.trigger(brandId);
-  posPriceChange = onChange;
+  // POS'tan gelen fiyat ve stok değişiklikleri otomatik eşitleme kapalıyken de kataloğa gider
+  posPriceChange = (brandId) => void coordinator.pushPending(brandId).catch((err: Error) => logger.warn({ err: err.message, brandId }, "POS değişiklikleri kataloğa gönderilemedi"));
   // Alan adı değiştiyse katalogdaki görsel adresleri yenilenir (arka planda, açılışı geciktirmez)
   void handlePublicUrlChange(db, env.publicBaseUrl)
     .then((brandIds) => {

@@ -150,6 +150,8 @@ export interface ChatThreadDto {
   messages: ChatMessageDto[];
   windowOpen: boolean;
   windowEndsAt: string | null;
+  /** Mesajın notuna eklenebileceği açık sipariş (yola çıkmamış, son 3 saatte verilmiş); since: bundan sonraki mesajlarda düğme görünür */
+  noteOrder?: { id: number; note: string; since: string } | null;
 }
 
 import type { ChannelKind } from "./channels";
