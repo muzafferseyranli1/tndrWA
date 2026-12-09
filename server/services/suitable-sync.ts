@@ -208,6 +208,34 @@ export class SuitableSync {
     return changed;
   }
 
+  private menuBusy = false;
+  private menuAgain = false;
+
+  /** Menü eşitlemesini çalıştırır (yalnız API yönteminde). Biri sürerken gelen istek, bitince bir kez daha çalışmak üzere not edilir. */
+  async runMenuSync(): Promise<void> {
+    if (this.menuBusy) {
+      this.menuAgain = true;
+      return;
+    }
+    this.menuBusy = true;
+    try {
+      do {
+        this.menuAgain = false;
+        if ((await getWriteMode(this.db, this.cfg)) === "api") await this.syncMenus();
+      } while (this.menuAgain);
+    } catch (err) {
+      logger.warn({ err: (err as Error).message }, "Suitable menü eşitlemesi çalışmadı");
+    } finally {
+      this.menuBusy = false;
+    }
+  }
+
+  /** Suitable "menu.changed" bildirimi (fiyat, stok, satış durumu değişti): bellekteki menü süresi dolmuş sayılır ve eşitleme hemen çalışır. */
+  menuChanged(): void {
+    for (const [store, hit] of this.menus) this.menus.set(store, { ...hit, at: 0 });
+    void this.runMenuSync();
+  }
+
   /**
    * POS'ta tükenen ya da pasife alınan ürünü (menüde active/inStock: false) panelde "bugün tükendi" yapar, POS'ta geri gelince açar: müşteri WhatsApp menüsünde
    * satılamayan ürünü görüp sipariş vermesin (Suitable reddeder, siparişi elle girmek gerekirdi). Yalnız bizim kapattığımız ürünleri açarız (personelin elle
@@ -914,17 +942,7 @@ export class SuitableSync {
     }, pollMs);
     // Menü ve fiyat eşitleme: açılıştan kısa süre sonra, sonra 10 dakikada bir (yalnız API yönteminde)
     const menuMs = Number(process.env.SUITABLE_MENU_SYNC_MS) || 10 * 60_000;
-    let menuBusy = false;
-    const menuTick = () => {
-      if (menuBusy) return;
-      menuBusy = true;
-      getWriteMode(this.db, this.cfg)
-        .then((m) => (m === "api" ? this.syncMenus() : 0))
-        .catch((err: Error) => logger.warn({ err: err.message }, "Suitable menü eşitlemesi çalışmadı"))
-        .finally(() => {
-          menuBusy = false;
-        });
-    };
+    const menuTick = () => void this.runMenuSync();
     const t3 = setInterval(menuTick, menuMs);
     const first = setTimeout(menuTick, Math.min(20_000, menuMs));
     t1.unref();

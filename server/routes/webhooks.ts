@@ -179,6 +179,10 @@ export function webhooksRouter(db: PrismaClient, env: Env, hooks: WebhookHooks =
       if (body.event === "order.status" && body.status) {
         const changed = await sync.applyStatus({ orderId: body.orderId, externalId: body.externalId }, body.status, body.cancelReason ?? null, body.cancelledBy ?? null);
         logger.info({ status: body.status, externalId: body.externalId, changed }, "Suitable sipariş durumu alındı");
+      } else if (body.event === "menu.changed") {
+        // Fiyat/stok/satış durumu POS'ta değişti: 10 dakikalık yoklamayı beklemeden eşitle (yanıtı bekletmez)
+        sync.menuChanged();
+        logger.info("Suitable menü değişikliği bildirimi alındı");
       }
     } catch (err) {
       logger.error({ err: (err as Error).message }, "Suitable durum işlenemedi");

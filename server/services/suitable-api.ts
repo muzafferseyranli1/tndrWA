@@ -164,7 +164,7 @@ export interface ApiCustomer {
   } | null;
 }
 
-/** KVKK / pazarlama izni (Suitable `consents`): status granted | withdrawn; kanal whatsapp | telegram | pos | rms | web | app | kiosk | call_center | other */
+/** KVKK / pazarlama izni (Suitable `consents`): status granted | withdrawn; kanal whatsapp | telegram | sms | iys | pos | rms | web | app | kiosk | call_center | other */
 export interface ApiConsentInput {
   status: "granted" | "withdrawn";
   at: string;
