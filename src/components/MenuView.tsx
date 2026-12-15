@@ -14,35 +14,14 @@ const price = (kurus: number) => `${kurus % 100 === 0 ? String(kurus / 100) : (k
 // Kahvaltı gibi üst grubu olan kategorilerde başlığın üstüne grup adı yazılır
 const groupOf = (c: PublicMenuDto["categories"][number]) => c.group;
 
-interface BrandLite {
-  code: string;
-  name: string;
-}
-
-/** Herkese açık klasik menü: tek sütun, kategori başlığına tıklayınca açılan akordiyon. Veri POS menüsünden gelir. */
+/** Herkese açık klasik menü: tek sütun, kategori başlığına tıklayınca açılan akordiyon. İçerik Yerinde Pide menüsüdür. */
 export default function MenuView() {
-  const [brands, setBrands] = useState<BrandLite[]>([]);
-  const [code, setCode] = useState<string | null>(null);
   const [menu, setMenu] = useState<PublicMenuDto | null>(null);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
 
   useEffect(() => {
-    fetch("/api/public/brands")
-      .then(async (r) => {
-        if (!r.ok) throw new Error();
-        const list = (await r.json()) as BrandLite[];
-        setBrands(list);
-        const wanted = new URLSearchParams(window.location.search).get("m");
-        setCode(list.find((b) => b.code === wanted)?.code ?? list[0]?.code ?? null);
-      })
-      .catch(() => setState("failed"));
-  }, []);
-
-  useEffect(() => {
-    if (!code) return;
-    setState("loading");
-    fetch(`/api/public/menu/${encodeURIComponent(code)}`)
+    fetch("/api/public/menu/pide")
       .then(async (r) => {
         if (!r.ok) throw new Error();
         const m = (await r.json()) as PublicMenuDto;
@@ -51,12 +30,8 @@ export default function MenuView() {
         setState("ready");
       })
       .catch(() => setState("failed"));
-  }, [code]);
+  }, []);
 
-  const pick = (c: string) => {
-    setCode(c);
-    window.history.replaceState(null, "", `/menu?m=${encodeURIComponent(c)}`);
-  };
   const toggle = (name: string) =>
     setOpen((prev) => {
       const next = new Set(prev);
@@ -74,24 +49,8 @@ export default function MenuView() {
 
         <header className="text-center">
           <h1 className="text-4xl font-bold tracking-wide">Yerinde</h1>
-          <p className={`mt-1 text-xl font-semibold uppercase tracking-widest ${GOLD}`}>{menu?.name?.replace(/^Yerinde\s*/i, "") ?? ""}</p>
+          <p className={`mt-1 text-xl font-semibold uppercase tracking-widest ${GOLD}`}>PİDE</p>
         </header>
-
-        {brands.length > 1 && (
-          <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="Marka">
-            {brands.map((b) => (
-              <button
-                key={b.code}
-                role="tab"
-                aria-selected={code === b.code}
-                onClick={() => pick(b.code)}
-                className={`rounded-full border-2 px-3 py-2 text-lg font-semibold ${code === b.code ? "border-[#eaa84f] bg-[#eaa84f] text-[#1f4a3b]" : "border-[#eaa84f]/60 text-[#eaa84f]"}`}
-              >
-                {b.name}
-              </button>
-            ))}
-          </div>
-        )}
 
         {state === "loading" && <p className={`text-center ${MUTED}`}>Yükleniyor…</p>}
         {state === "failed" && <p className="text-center text-red-200">Menü şu anda yüklenemedi. Lütfen biraz sonra tekrar deneyin.</p>}

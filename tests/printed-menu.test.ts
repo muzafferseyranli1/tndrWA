@@ -15,5 +15,5 @@ test("basılı menü: her ürünün fiyatı pozitif, kategori adları benzersiz,
     }
   }
   assert.ok(names.includes("Sebzeli Pideler") && !names.includes("Yöresel Pideler"));
-  assert.equal(pide.categories.filter((c) => c.group?.startsWith("Kahvaltı")).length, 4);
+  assert.deepEqual(pide.categories.filter((c) => c.group?.startsWith("Kahvaltı")).map((c) => c.name), ["Kahvaltı Tabakları", "Sıcaklar", "Soğuklar"]);
 });
