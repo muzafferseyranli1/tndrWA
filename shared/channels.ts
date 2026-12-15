@@ -18,7 +18,7 @@ export const CHANNEL_SPECS: ChannelSpec[] = [
   { kind: "YEMEKSEPETI", label: "Yemeksepeti", valueHint: "Restoran sayfasının https bağlantısı", valueType: "url" },
   { kind: "TRENDYOLGO", label: "Uber Eats", valueHint: "Restoran sayfasının https bağlantısı (Trendyol Go bağlantısı; Türkiye'de Uber Eats adına geçti)", valueType: "url" },
   { kind: "GETIR", label: "Getir", valueHint: "Restoran sayfasının https bağlantısı", valueType: "url" },
-  { kind: "MAPS", label: "Yol tarifi al", valueHint: "Adres ya da Google Haritalar bağlantısı", valueType: "place" },
+  { kind: "MAPS", label: "Yol tarifi al", valueHint: "Koordinat (örn. 40.96494, 29.08781), adres ya da harita bağlantısı. Koordinat ya da adres girilirse sayfada Google ve Yandex Haritalar seçenekleri çıkar", valueType: "place" },
   { kind: "REVIEW", label: "Bizi değerlendirin", valueHint: "Google yorum bağlantısı (https://g.page/r/…); değerlendirme sonrası herkese gösterilir, boşsa gösterilmez", valueType: "url" },
 ];
 
@@ -80,12 +80,34 @@ export function validateChannelValue(kind: ChannelKind, raw: string): ValueResul
   return { ok: true, value: text };
 }
 
+/** "40.96494, 29.08781" biçimli koordinatı çözer (enlem, boylam); geçersizse null. */
+export function parseCoords(value: string): { lat: number; lng: number } | null {
+  const m = /^\s*(-?\d{1,2}(?:\.\d+)?)\s*[,;]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/.exec(value);
+  if (!m) return null;
+  const lat = Number(m[1]);
+  const lng = Number(m[2]);
+  return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
+}
+
+/** Yol tarifi seçenekleri: https bağlantı tek seçenektir; adres ya da koordinat için Google ve Yandex Haritalar ayrı ayrı verilir. */
+export function mapsOptions(value: string): { label: string; href: string }[] {
+  const v = value.trim();
+  if (!v) return [];
+  if (/^https:\/\//i.test(v)) return [{ label: "Yol tarifi al", href: v }];
+  const c = parseCoords(v);
+  const dest = c ? `${c.lat},${c.lng}` : v;
+  return [
+    { label: "Google Haritalar", href: `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}` },
+    { label: "Yandex Haritalar", href: `https://yandex.com.tr/harita/?rtext=~${encodeURIComponent(dest)}&rtt=auto` },
+  ];
+}
+
 /** Butonun gideceği adres; değer boşsa ya da türüne uymuyorsa null. */
 export function channelHref(kind: ChannelKind, value: string, whatsappText = "Merhaba, sipariş vermek istiyorum."): string | null {
   const v = value.trim();
   if (!v) return null;
   if (kind === "CALL") return /^\d{10,15}$/.test(v) ? `tel:+${v}` : null;
   if (kind === "WHATSAPP") return /^\d{10,15}$/.test(v) ? `https://wa.me/${v}?text=${encodeURIComponent(whatsappText)}` : null;
-  if (kind === "MAPS") return /^https:\/\//i.test(v) ? v : `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(v)}`;
+  if (kind === "MAPS") return mapsOptions(v)[0]?.href ?? null;
   return /^https:\/\//i.test(v) ? v : null;
 }

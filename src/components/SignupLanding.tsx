@@ -28,7 +28,7 @@ export default function SignupLanding() {
     <main className="mx-auto flex min-h-screen w-full max-w-xl flex-col gap-4 px-4 py-8">
       <header className="mb-2 text-center">
         <h1 className="text-3xl font-bold tracking-tight text-brand-700">Yerinde</h1>
-        <p className="mt-2 text-lg text-slate-600">Üye olun, alışverişlerinizde puan kazanın.</p>
+        <p className="mt-2 text-lg text-slate-600">Menüye göz atın, üye olun, alışverişlerinizde puan kazanın.</p>
       </header>
 
       {!data && !failed && <p className="text-center text-slate-500">Yükleniyor…</p>}
@@ -49,6 +49,11 @@ export default function SignupLanding() {
           </a>
         </>
       )}
+
+      <a href="/menu" className={`${button} border-2 border-[#1f4a3b] bg-[#1f4a3b] text-[#f4ecd8]`}>
+        <span className="text-xl font-semibold">🍽️ Menü</span>
+        <span className="text-sm font-medium opacity-90">Kategorilere göz atın, fiyatları görün</span>
+      </a>
 
       <nav aria-label="Bizi değerlendirin" className="mt-4 flex flex-col gap-2 border-t border-slate-200 pt-4">
         {REVIEW_BRANDS.map((b) => (

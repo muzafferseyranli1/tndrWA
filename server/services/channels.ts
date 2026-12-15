@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
-import { CHANNEL_SPECS, channelHref, isChannelKind, type ChannelKind } from "../../shared/channels";
+import { CHANNEL_SPECS, channelHref, isChannelKind, mapsOptions, type ChannelKind } from "../../shared/channels";
 import type { PublicBrandDto } from "../../shared/types";
 
 /** Yeni oluşturulan kanalların ilk değerleri (yalnızca satır ilk açılırken yazılır, sonradan panelden değiştirilir). */
@@ -37,7 +37,10 @@ export async function publicBrand(db: PrismaClient, code: string): Promise<Publi
     if (!isChannelKind(c.kind)) return [];
     // "Bizi değerlendirin" her zaman dahili değerlendirme sayfasına gider; kanalın değeri (Google yorum bağlantısı) o sayfada gösterilir
     const href = c.kind === "REVIEW" ? `/m/${brand.code}/degerlendir` : channelHref(c.kind, c.value);
-    if (href) return [{ kind: c.kind, label: c.label, href }];
+    if (href) {
+      const options = c.kind === "MAPS" ? mapsOptions(c.value) : [];
+      return [options.length > 1 ? { kind: c.kind, label: c.label, href, options } : { kind: c.kind, label: c.label, href }];
+    }
     // Telegram: bağlantı henüz yoksa pasif "Çok yakında" düğmesi (bağlantı girilmiş ama geçersizse hiç gösterilmez)
     return c.kind === "TELEGRAM" && !c.value.trim() ? [{ kind: c.kind, label: c.label, href: null, soon: true }] : [];
   });

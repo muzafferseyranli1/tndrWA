@@ -8,6 +8,7 @@ import { buildPolicySections } from "../../shared/legal";
 import type { LegalDto } from "../../shared/types";
 import { businessReady, getBusiness, getRetention } from "../services/business";
 import { publicBrand } from "../services/channels";
+import { publicMenu } from "../services/public-menu";
 import { publicSignup } from "./signup";
 import { isLow, reviewLinks } from "../services/ratings";
 
@@ -37,7 +38,7 @@ export function publicRouter(db: PrismaClient): Router {
     res.set("Cache-Control", "public, max-age=60").json(brands);
   });
 
-  // Masadaki QR sayfası (/kayit)
+  // Masadaki QR sayfası (/giris)
   router.get("/signup", async (_req, res) => {
     res.set("Cache-Control", "public, max-age=30").json(await publicSignup(db));
   });
@@ -46,6 +47,13 @@ export function publicRouter(db: PrismaClient): Router {
     const brand = await publicBrand(db, req.params.code);
     if (!brand) return res.status(404).json({ error: "Marka bulunamadı." });
     res.set("Cache-Control", "public, max-age=30").json(brand);
+  });
+
+  // Herkese açık menü (QR sayfasındaki "Menü")
+  router.get("/menu/:code", async (req, res) => {
+    const menu = await publicMenu(db, req.params.code.toLowerCase());
+    if (!menu) return res.status(404).json({ error: "Marka bulunamadı." });
+    res.set("Cache-Control", "public, max-age=30").json(menu);
   });
 
   router.post("/hit", async (req, res) => {

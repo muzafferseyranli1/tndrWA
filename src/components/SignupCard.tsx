@@ -75,7 +75,7 @@ export default function SignupCard() {
         <a href="/api/signup/qr.png" target="_blank" rel="noreferrer" className="rounded-lg border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50">
           QR görselini aç / indir
         </a>
-        <a href="/kayit" target="_blank" rel="noreferrer" className="rounded-lg border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50">
+        <a href="/giris" target="_blank" rel="noreferrer" className="rounded-lg border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50">
           Sayfayı gör
         </a>
       </div>

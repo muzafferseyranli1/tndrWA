@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { channelHref, normalizePhone, normalizeUrl, validateChannelValue } from "../shared/channels";
+import { channelHref, mapsOptions, normalizePhone, normalizeUrl, parseCoords, validateChannelValue } from "../shared/channels";
 
 test("telefon numarası uluslararası biçime çevrilir", () => {
   assert.equal(normalizePhone("0533 123 45 67"), "905331234567");
@@ -35,6 +35,21 @@ test("değer doğrulama: türüne göre, boş değer geçerli", () => {
   assert.deepEqual(validateChannelValue("MAPS", "Atatürk Cd. No:1, Ataşehir"), { ok: true, value: "Atatürk Cd. No:1, Ataşehir" });
   assert.equal(validateChannelValue("MAPS", "javascript:alert(1)").ok, false);
   assert.equal(validateChannelValue("MAPS", "https://maps.app.goo.gl/abc").ok, true);
+});
+
+test("yol tarifi: koordinat ve adres için Google + Yandex, https bağlantı tek seçenek", () => {
+  assert.deepEqual(parseCoords("40.96494579, 29.08781649"), { lat: 40.96494579, lng: 29.08781649 });
+  assert.equal(parseCoords("91, 17"), null);
+  assert.equal(parseCoords("140.1, 29.0"), null);
+  assert.equal(parseCoords("Atatürk Cd. No:1"), null);
+  const o = mapsOptions("40.96494579, 29.08781649");
+  assert.equal(o.length, 2);
+  assert.equal(o[0].href, "https://www.google.com/maps/dir/?api=1&destination=40.96494579%2C29.08781649");
+  assert.equal(o[1].href, "https://yandex.com.tr/harita/?rtext=~40.96494579%2C29.08781649&rtt=auto");
+  assert.equal(channelHref("MAPS", "40.96494579,29.08781649"), o[0].href);
+  assert.equal(mapsOptions("Atatürk Cd. No:1").length, 2);
+  assert.equal(mapsOptions("https://maps.app.goo.gl/abc").length, 1);
+  assert.equal(mapsOptions("").length, 0);
 });
 
 test("buton adresleri: tel, wa.me, harita yönlendirme, diğerleri https", () => {

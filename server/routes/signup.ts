@@ -15,7 +15,7 @@ async function brandNumbers(db: PrismaClient) {
   return brands.map((b) => ({ code: b.code, name: b.name, number: digits(channels.find((c) => c.brandId === b.id)?.value) })).filter((b) => b.number);
 }
 
-/** Herkese açık: /kayit sayfasının verisi */
+/** Herkese açık: /giris sayfasının verisi */
 export async function publicSignup(db: PrismaClient): Promise<PublicSignupDto> {
   const s = await getSignupSettings(db);
   const brand = (await brandNumbers(db)).find((b) => b.code === s.brandCode);
@@ -26,7 +26,7 @@ export async function publicSignup(db: PrismaClient): Promise<PublicSignupDto> {
 export function signupRouter(db: PrismaClient, publicBaseUrl: string | null): Router {
   const router = Router();
   router.use(express.json({ limit: "5kb" }));
-  const url = () => `${publicBaseUrl ?? ""}/kayit`;
+  const url = () => `${publicBaseUrl ?? ""}/giris`;
 
   const view = async (): Promise<SignupDto> => {
     const [settings, brands, rows, completed, inProgress, pendingPos, failedPos] = await Promise.all([

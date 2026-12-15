@@ -98,6 +98,29 @@ export default function BrandChannels({ code }: { code: string }) {
               </div>
             );
           }
+          // Yol tarifi: Google ve Yandex Haritalar yan yana iki düğme
+          if (c.options && c.options.length > 1) {
+            return (
+              <div key={c.kind} className="flex flex-col gap-2">
+                <p className="text-center text-lg font-semibold text-slate-700">
+                  <span aria-hidden="true">{style.icon} </span>
+                  {c.label}
+                </p>
+                <div className="grid grid-cols-2 gap-3">
+                  {c.options.map((o) => (
+                    <a
+                      key={o.href}
+                      href={o.href}
+                      onClick={() => trackHit({ event: "click", brand: code, kind: c.kind })}
+                      className={`flex min-h-[4rem] items-center justify-center rounded-2xl px-3 py-3 text-center text-lg font-semibold shadow-md active:scale-[0.98] ${o.label.startsWith("Yandex") ? "bg-[#fc3f1d] text-white" : style.cls}`}
+                    >
+                      {o.label.replace(" Haritalar", "")}
+                    </a>
+                  ))}
+                </div>
+              </div>
+            );
+          }
           return (
             <a
               key={c.kind}

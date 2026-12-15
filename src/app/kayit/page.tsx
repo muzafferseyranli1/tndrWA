@@ -1,11 +1,6 @@
-import type { Metadata } from "next";
-import SignupLanding from "@/components/SignupLanding";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = {
-  title: "Yerinde | Üyelik ve puan",
-  robots: { index: false, follow: false },
-};
-
-export default function SignupPage() {
-  return <SignupLanding />;
+// Sayfanın adı "Giriş" oldu (/giris); basılı QR'lar eski adresi taşıdığı için yönlendirme kalır.
+export default function OldSignupPage(): never {
+  redirect("/giris");
 }

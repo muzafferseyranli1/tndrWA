@@ -162,7 +162,15 @@ export interface PublicBrandDto {
   code: string;
   name: string;
   /** soon: bağlantısı henüz olmayan kanal; sayfada pasif "Çok yakında" düğmesi olarak görünür (href boş) */
-  channels: { kind: ChannelKind; label: string; href: string | null; soon?: boolean }[];
+  /** options: aynı kanalın birden çok hedefi (yol tarifi: Google ve Yandex Haritalar); varsa düğme bunlarla değiştirilir */
+  channels: { kind: ChannelKind; label: string; href: string | null; soon?: boolean; options?: { label: string; href: string }[] }[];
+}
+
+/** Herkese açık menü (QR sayfasındaki "Menü"): kategoriler, ürünler ve porsiyon fiyatları */
+export interface PublicMenuDto {
+  code: string;
+  name: string;
+  categories: { name: string; items: { name: string; description: string; soldOut: boolean; variants: { label: string | null; priceKurus: number }[] }[] }[];
 }
 
 export interface ChannelDto {
