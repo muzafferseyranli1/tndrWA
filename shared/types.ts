@@ -170,7 +170,8 @@ export interface PublicBrandDto {
 export interface PublicMenuDto {
   code: string;
   name: string;
-  categories: { name: string; items: { name: string; description: string; soldOut: boolean; variants: { label: string | null; priceKurus: number }[] }[] }[];
+  categories: { name: string; group: string | null; items: { name: string; description: string; badge: string | null; variants: { label: string | null; priceKurus: number }[] }[] }[];
+  notes: string[];
 }
 
 export interface ChannelDto {
