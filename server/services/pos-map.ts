@@ -76,7 +76,8 @@ export function findPosProduct(products: PosProduct[], p: { name: string; source
   }
   const label = portionNorm(p.variantLabel);
   // Panelde porsiyon belirtilmemişse POS'un standart porsiyonu, yoksa "1 Porsiyon"u seçilir
-  const variant = label ? variants.find((v) => portionNorm(v.name) === label) : (variants.find((v) => STANDARD_VARIANTS.has(portionNorm(v.name))) ?? variants.find((v) => portionNorm(v.name) === "1p"));
+  // Panelde "1 Porsiyon" yazan ürün POS'ta "Standart" (yarım/1,5 porsiyon seçenekleriyle birlikte) olarak tutulur
+  const variant = label ? (variants.find((v) => portionNorm(v.name) === label) ?? (label === "1p" ? variants.find((v) => STANDARD_VARIANTS.has(portionNorm(v.name))) : undefined)) : (variants.find((v) => STANDARD_VARIANTS.has(portionNorm(v.name))) ?? variants.find((v) => portionNorm(v.name) === "1p"));
   return variant ? { product, variant: variant.name } : { error: "noVariant", product };
 }
 

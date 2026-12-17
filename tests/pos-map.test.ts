@@ -32,6 +32,12 @@ test("POS eşleştirme: ürün önce kasa adıyla (sourceKey), porsiyon adıyla 
   const pide = [prod("Dört Mevsim", [{ name: "1 Pors.", price: 300 }, { name: "Yarım", price: 200 }, { name: "1,5 Pors.", price: 450 }]), prod("Düğün Çorba", [{ name: "1 Pors.", price: 150 }, { name: "Az", price: 100 }])];
   const d = findPosProduct(pide, { name: "Dört Mevsim", sourceKey: null, variantLabel: "1,5 Porsiyon" });
   assert.ok(!("error" in d) && d.variant === "1,5 Pors.");
+  // POS'ta 1 porsiyon "Standart" adıyla, yanında Yarım / 1,5 Pors. varsa: panelin "1 Porsiyon"u Standart'a gider
+  const std = [prod("Dört Mevsim", [{ name: "Standart", price: 300 }, { name: "Yarım", price: 200 }, { name: "1,5 Pors.", price: 450 }])];
+  const s1 = findPosProduct(std, { name: "Dört Mevsim", sourceKey: null, variantLabel: "1 Porsiyon" });
+  assert.ok(!("error" in s1) && s1.variant === "Standart");
+  const s2 = findPosProduct(std, { name: "Dört Mevsim", sourceKey: null, variantLabel: "Yarım" });
+  assert.ok(!("error" in s2) && s2.variant === "Yarım");
   const e = findPosProduct(pide, { name: "Düğün Çorba", sourceKey: null, variantLabel: null });
   assert.ok(!("error" in e) && e.variant === "1 Pors.");
 });
