@@ -1,10 +1,11 @@
 import express, { Router, type Request, type Response, type NextFunction } from "express";
 import { z } from "zod";
+import { addMissingPosPortions } from "../services/pos-portions";
 import type { PrismaClient } from "@prisma/client";
 import { logger } from "../lib/logger";
 import { resolveBrand } from "../services/brands";
 import { applyPosGroup, importPosCustomers, newPosToken, PosApplyError, pendingPosLookups, posTokenSet, resolvePosLookups, storeSnapshot, syncPricesFromPos, verifyPosToken } from "../services/pos-bridge";
-import { latestSnapshot, mapReport, orderPayload, posSnapshotSchema } from "../services/pos-map";
+import { latestSnapshot, mapReport, orderPayload, posNorm, posSnapshotSchema } from "../services/pos-map";
 import { applyPosEvents, markPosEntered, readPosAlerts, setPosAlert, trackingList } from "../services/pos-tracking";
 import type { Messenger } from "../services/messenger";
 import { DEFAULT_BASE_URL, getWriteMode, setTestOrders, setWriteMode, storeIdOf, testOrdersOn, type SuitableSync } from "../services/suitable-sync";
@@ -285,6 +286,34 @@ export function posAdminRouter(db: PrismaClient, sync: SuitableSync | null = nul
     if (!brand) return res.status(404).json({ error: "Marka bulunamadı." });
     await db.brand.update({ where: { id: brand.id }, data: { posCafeId: null } });
     res.json({ ok: true });
+  });
+
+  // Son POS menüsündeki ürün adları ve porsiyonları (panel ürününü POS adıyla eşleştirmek için)
+  router.get("/pos-products", async (req, res) => {
+    const brand = await resolveBrand(db, req.query.brandId);
+    if (!brand) return res.status(404).json({ error: "Marka bulunamadı." });
+    const snap = await latestSnapshot(db, brand.id);
+    res.json({ snapshotAt: snap?.createdAt ?? null, products: (snap?.data.products ?? []).map((p) => ({ name: p.name, category: p.category, active: p.active, price: p.price, variants: p.variants.map((v) => ({ name: v.name, price: v.price })) })) });
+  });
+
+  // Panel ürününü (tüm porsiyonlarıyla) POS'taki ada bağlar: siparişte POS'a bu adla yazılır. Müşteriye görünen ad değişmez.
+  router.post("/link-product", async (req, res) => {
+    const parsed = z.object({ productId: z.number().int(), posName: z.string().trim().min(1).max(200) }).safeParse(req.body ?? {});
+    if (!parsed.success) return res.status(400).json({ error: "Geçersiz istek." });
+    const p = await db.product.findUnique({ where: { id: parsed.data.productId } });
+    if (!p) return res.status(404).json({ error: "Ürün bulunamadı." });
+    const snap = await latestSnapshot(db, p.brandId);
+    if (!snap?.data.products.some((x) => posNorm(x.name) === posNorm(parsed.data.posName))) return res.status(409).json({ error: "POS menüsünde bu adla ürün yok." });
+    const where = p.groupKey ? { brandId: p.brandId, groupKey: p.groupKey } : { id: p.id };
+    const { count } = await db.product.updateMany({ where, data: { sourceKey: `rms:${parsed.data.posName}` } });
+    res.json({ updated: count, report: await mapReport(db, p.brandId) });
+  });
+
+  // POS'ta tanımlı olup panelde olmayan porsiyonları ekler (yarım hariç). dryRun (varsayılan) yalnızca rapor verir.
+  router.post("/add-portions", async (req, res) => {
+    const parsed = z.object({ brandId: z.number().int(), dryRun: z.boolean().default(true) }).safeParse(req.body ?? {});
+    if (!parsed.success) return res.status(400).json({ error: "Geçersiz istek." });
+    res.json(await addMissingPosPortions(db, parsed.data.brandId, parsed.data.dryRun));
   });
 
   router.post("/apply-group", async (req, res) => {
