@@ -61,7 +61,7 @@ export function ordersRouter(db: PrismaClient, cloud: Messenger | null, publicBa
     if (!brand) return res.status(404).json({ error: "Marka bulunamadı." });
     const history = req.query.scope === "history";
     const rows = await db.order.findMany({
-      where: { brandId: brand.id, status: history ? { notIn: ACTIVE } : { in: ACTIVE } },
+      where: { brandId: brand.id, status: history ? { notIn: ACTIVE } : { in: ACTIVE }, stage: { not: "AWAITING_WEB" } }, // web taslakları (müşteri sayfada) personele görünmez
       include: INCLUDE,
       orderBy: { createdAt: history ? "desc" : "asc" },
       take: history ? 100 : 200,

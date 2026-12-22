@@ -165,7 +165,7 @@ const clean = (s: string) => s.replace(/[\u0000-\u001f\u007f]/g, " ").trim();
 
 export async function createTelegramOrder(
   db: PrismaClient,
-  input: { brand: Brand; customer: Customer; requestId: string; lines: OrderLineInput[]; note?: string; now?: Date; channel?: "telegram" | "whatsapp" },
+  input: { brand: Brand; customer: Customer; requestId: string; lines: OrderLineInput[]; note?: string; now?: Date; channel?: "telegram" | "whatsapp"; /** WhatsApp web: ödeme/adres web sayfasında; sipariş taslak açılır, yazışma kaydı tamamlanınca düşer */ draft?: boolean },
 ): Promise<TgOrderResult> {
   const { brand, customer } = input;
   const now = input.now ?? new Date();
@@ -240,9 +240,9 @@ export async function createTelegramOrder(
     const order = await db.$transaction(async (tx) => {
       const created = await tx.order.create({
         // Seçenekler Mini App'te seçildi: sohbet ödeme sorusundan devam eder (KVKK onayı ve açık siparişe ekleme soruları yine sorulur)
-        data: { brandId: brand.id, customerId: customer.id, channel, waMessageId, stage: "AWAITING_OPTIONS", note: clean(input.note ?? "").slice(0, 300), totalKurus: total, items: { create: items } },
+        data: { brandId: brand.id, customerId: customer.id, channel, waMessageId, stage: input.draft ? "AWAITING_WEB" : "AWAITING_OPTIONS", note: clean(input.note ?? "").slice(0, 300), totalKurus: total, items: { create: items } },
       });
-      await tx.message.create({
+      if (!input.draft) await tx.message.create({
         data: { brandId: brand.id, customerId: customer.id, direction: "IN", type: "order", body: `Sipariş #${created.id} · ${formatTRY(total)}`, waMessageId: `${waMessageId}:msg`, status: "RECEIVED", orderId: created.id, channel },
       });
       return created;

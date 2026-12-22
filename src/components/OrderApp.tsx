@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatTRY } from "@shared/money";
+import WebCheckout, { type CheckoutInfo } from "./WebCheckout";
 
 /* ---- Sunucu sözleşmesi (server/services/telegram-app.ts AppMenu) ---- */
 interface Choice { id: number; name: string; extraKurus: number }
@@ -116,6 +117,9 @@ export default function OrderApp({ platform, brandCode, token }: { platform: "te
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  /** Web siparişi: sepet gönderildi, ödeme/adres sayfasında; "chat": açık siparişe ekleme sorusu WhatsApp'ta sürüyor */
+  const [checkout, setCheckout] = useState<CheckoutInfo | null>(null);
+  const [doneVia, setDoneVia] = useState<"chat" | "web">("chat");
   const [bump, setBump] = useState(0);
   const [tgReady, setTgReady] = useState(false);
 
@@ -233,7 +237,7 @@ export default function OrderApp({ platform, brandCode, token }: { platform: "te
           items: cart.map((l) => ({ productId: l.productId, quantity: l.qty, options: l.options })),
         }),
       });
-      const body = (await res.json().catch(() => ({}))) as { ok?: boolean; code?: string; error?: string };
+      const body = (await res.json().catch(() => ({}))) as { ok?: boolean; code?: string; error?: string; checkout?: CheckoutInfo; chat?: boolean };
       return { res, body };
     };
     try {
@@ -250,8 +254,15 @@ export default function OrderApp({ platform, brandCode, token }: { platform: "te
           ({ res, body } = await send());
         }
       }
+      if (res.ok && body.ok && isWeb && body.checkout) {
+        setCheckout(body.checkout); // sepet korunur: müşteri geri dönüp değiştirebilir (yeni sepet eski taslağı iptal eder)
+        setCartOpen(false);
+        window.scrollTo(0, 0);
+        return;
+      }
       if (res.ok && body.ok) {
         haptic("success");
+        setDoneVia("chat");
         setDone(true);
         setCart([]);
         try { sessionStorage.removeItem(storageKey); } catch { /* */ }
@@ -281,14 +292,34 @@ export default function OrderApp({ platform, brandCode, token }: { platform: "te
       <Shell>
         <div className="flex min-h-screen flex-col items-center justify-center gap-3 p-6 text-center">
           <div className="flex h-16 w-16 items-center justify-center rounded-full text-3xl text-white" style={{ background: FLY_COLOR }}>✓</div>
-          <p className="text-lg font-semibold">Siparişiniz alındı</p>
-          <p className="text-sm opacity-70">Ödeme ve adres adımlarına sohbetten devam edeceğiz.</p>
+          <p className="text-lg font-semibold">{doneVia === "web" ? "Siparişiniz onaylandı" : "Siparişiniz alındı"}</p>
+          <p className="text-sm opacity-70">{doneVia === "web" ? "Siparişinizin özetini WhatsApp'tan gönderdik. Hazırlanmaya başlayınca haber vereceğiz." : "Ödeme ve adres adımlarına sohbetten devam edeceğiz."}</p>
           {isWeb ? (
             <a className="mt-2 rounded-xl px-5 py-2.5 text-sm font-medium" style={{ background: "var(--btn)", color: "var(--btn-text)" }} href={menu.waUrl ?? "https://wa.me/"}>WhatsApp&apos;a dön</a>
           ) : (
             <button className="mt-2 rounded-xl px-5 py-2.5 text-sm font-medium" style={{ background: "var(--btn)", color: "var(--btn-text)" }} onClick={() => window.Telegram?.WebApp?.close()}>Sohbete dön</button>
           )}
         </div>
+      </Shell>
+    );
+
+  if (checkout && isWeb)
+    return (
+      <Shell>
+        <WebCheckout
+          brandCode={brandCode}
+          token={token ?? ""}
+          info={checkout}
+          lines={cart.map((l) => ({ name: l.variantLabel ? `${l.name} (${l.variantLabel})` : l.name, qty: l.qty, totalKurus: l.qty * l.unitKurus }))}
+          onBack={() => { setCheckout(null); requestId.current = newRequestId(); }}
+          onDone={() => {
+            setCheckout(null);
+            setDoneVia("web");
+            setDone(true);
+            setCart([]);
+            try { sessionStorage.removeItem(storageKey); } catch { /* */ }
+          }}
+        />
       </Shell>
     );
 
@@ -452,7 +483,7 @@ export default function OrderApp({ platform, brandCode, token }: { platform: "te
               disabled={busy || !cart.length || closed}
               onClick={submit}
             >
-              <span>{busy ? "Gönderiliyor…" : "Siparişi gönder"}</span>
+              <span>{busy ? "Gönderiliyor…" : isWeb ? "Devam: adres ve ödeme" : "Siparişi gönder"}</span>
               <span>{formatTRY(totalKurus).replace(",00 TL", " TL")}</span>
             </button>
           </div>

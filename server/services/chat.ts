@@ -138,7 +138,7 @@ export async function sendWelcomeIfNeeded(db: PrismaClient, cloud: Messenger | n
     if (recent > 0) {
       // Yazışma sürüyor: yalnız yazı yazan, sürmekte olan siparişi olmayan müşteriye ve son menüden 1 saat geçtiyse
       if (inbound.type !== "text") return false;
-      const active = await db.order.count({ where: { brandId: brand.id, customerId: customer.id, status: { in: ACTIVE_ORDER_STATUSES }, createdAt: { gte: since } } });
+      const active = await db.order.count({ where: { brandId: brand.id, customerId: customer.id, status: { in: ACTIVE_ORDER_STATUSES }, stage: { not: "AWAITING_WEB" }, createdAt: { gte: since } } }); // web sayfasında yarım bırakılan taslak sayılmaz
       if (active > 0) return false;
       const lastMenu = await db.message.findFirst({ where: { brandId: brand.id, customerId: customer.id, direction: "OUT", type: "catalog", createdAt: { lt: inbound.createdAt } }, orderBy: { createdAt: "desc" } });
       if (lastMenu && inbound.createdAt.getTime() - lastMenu.createdAt.getTime() < MENU_REPEAT_MS) return false;

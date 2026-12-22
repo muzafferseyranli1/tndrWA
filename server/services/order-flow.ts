@@ -667,3 +667,189 @@ async function choosePayment(db: PrismaClient, cloud: Messenger | null, order: F
   await db.order.update({ where: { id: order.id }, data: { stage: "AWAITING_ADDRESS", discountKurus, discountNote: note } });
   await askAddress(db, cloud, (await load(db, order.id))!);
 }
+
+// ---------------------------------------------------------------------------
+// WhatsApp web siparişi: KVKK onayı, ödeme, adres ve kupon/puan adımları web sayfasında yapılır.
+// Sepet gönderilince sipariş "AWAITING_WEB" taslağı olarak açılır (personel panelinde görünmez, POS'a gitmez);
+// müşteri sayfada adımları bitirince sipariş hazır olur ve WhatsApp'a tek onay (özet) mesajı gider.
+// ---------------------------------------------------------------------------
+export const WEB_STAGE = "AWAITING_WEB";
+/** Yarım bırakılan web taslağı bu süreden sonra sessizce iptal edilir (bağlantının geçerlilik süresiyle aynı). */
+export const WEB_DRAFT_TTL_MS = 2 * 60 * 60 * 1000;
+
+export interface WebCheckout {
+  orderId: number;
+  totalKurus: number;
+  /** İlk siparişte aydınlatma metni onayı gerekiyor mu (bağlantısıyla) */
+  notice: { url: string } | null;
+  payments: { id: number; name: string; percent: number }[];
+  /** Kayıtlı adresler (en son kullanılan önce) */
+  addresses: { id: number; text: string }[];
+}
+
+export type WebSelection = { couponIndex?: number | null; usePoints?: boolean; giftIndexes?: number[] };
+export type WebLoyalty = { offer: LoyaltyOffer; totalKurus: number; discountKurus: number; payableKurus: number };
+export type WebResult<T> = ({ ok: true } & T) | { ok: false; code: "state" | "invalid" | "rejected"; error: string };
+
+async function webDraft(db: PrismaClient, orderId: number, customerId: number): Promise<FullOrder | null> {
+  const o = await load(db, orderId);
+  return o && o.customerId === customerId && o.status === "NEW" && o.stage === WEB_STAGE ? o : null;
+}
+
+const STATE_ERROR = { ok: false as const, code: "state" as const, error: "Bu sipariş artık düzenlenemiyor. WhatsApp'tan menüyü yeniden isteyin." };
+
+/** Taslak siparişin ödeme sayfası bilgileri: KVKK, ödeme şekilleri, kayıtlı adresler (POS'taki adresler de eklenir). */
+export async function webCheckoutInfo(db: PrismaClient, orderId: number): Promise<WebCheckout | null> {
+  const order = await load(db, orderId);
+  if (!order) return null;
+  if (customerLookup) await customerLookup(order.id).catch(() => undefined);
+  const api = await apiDiscountsActive(db);
+  const [types, saved, noticeOn] = await Promise.all([
+    db.paymentType.findMany({ where: { brandId: order.brandId, enabled: true }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }], take: 10 }),
+    db.customerAddress.findMany({ where: { customerId: order.customerId }, orderBy: [{ lastUsedAt: "desc" }, { id: "desc" }], take: 9 }),
+    noticeStepEnabled(db),
+  ]);
+  const url = policyUrl();
+  return {
+    orderId: order.id,
+    totalKurus: order.totalKurus,
+    notice: !order.customer.noticeAckAt && url && noticeOn ? { url } : null,
+    payments: types.map((t) => ({ id: t.id, name: t.name, percent: api ? 0 : t.discountPercent })),
+    addresses: saved.map((a) => ({ id: a.id, text: a.text })),
+  };
+}
+
+/**
+ * Ödeme sayfası gönderildi: KVKK onayı, ödeme şekli ve adres kaydedilir; kampanya indirimi hesaplanır.
+ * Kullanılabilir kupon/puan varsa seçenekler döner (sipariş taslak kalır), yoksa sipariş tamamlanır.
+ */
+export async function webCheckoutSubmit(
+  db: PrismaClient,
+  cloud: Messenger | null,
+  orderId: number,
+  customerId: number,
+  input: { noticeAck: boolean; paymentTypeId: number | null; address: { savedId: number } | { text: string; lat?: number | null; lng?: number | null } },
+): Promise<WebResult<{ done: true } | { done: false; loyalty: WebLoyalty }>> {
+  const order = await webDraft(db, orderId, customerId);
+  if (!order) return STATE_ERROR;
+  const info = (await webCheckoutInfo(db, orderId))!;
+  if (info.notice && !input.noticeAck) return { ok: false, code: "invalid", error: "Devam etmek için aydınlatma metnini okuduğunuzu onaylayın." };
+
+  const type = input.paymentTypeId === null ? null : await db.paymentType.findFirst({ where: { id: input.paymentTypeId, brandId: order.brandId, enabled: true } });
+  if (info.payments.length && !type) return { ok: false, code: "invalid", error: "Ödeme şeklini seçin." };
+
+  let address: { text: string; lat: number | null; lng: number | null };
+  if ("savedId" in input.address) {
+    const a = await db.customerAddress.findFirst({ where: { id: input.address.savedId, customerId: order.customerId } });
+    if (!a) return { ok: false, code: "invalid", error: "Adres bulunamadı, yeniden seçin." };
+    address = { text: a.text, lat: a.lat, lng: a.lng };
+  } else {
+    const text = input.address.text.replace(/\s+/g, " ").trim().slice(0, 300);
+    if (text.length < ADDRESS_MIN_LENGTH) return { ok: false, code: "invalid", error: "Adresi mahalle, sokak, bina ve daire numarasıyla yazın." };
+    const ok = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
+    address = { text, lat: ok(input.address.lat) ? input.address.lat : null, lng: ok(input.address.lng) ? input.address.lng : null };
+  }
+
+  const now = new Date();
+  if (info.notice) await db.customer.update({ where: { id: order.customerId }, data: { noticeAckAt: now, noticeSentAt: order.customer.noticeSentAt ?? now } });
+  if (type) {
+    const percent = await paymentPercent(db, type);
+    await db.order.update({ where: { id: order.id }, data: { paymentTypeId: type.id, paymentLabel: type.name, discountPercent: percent, loyaltyJson: null } });
+    const { discountKurus, note } = await orderDiscount(db, order.id, percent);
+    await db.order.update({ where: { id: order.id }, data: { discountKurus, discountNote: note } });
+  }
+  await db.order.update({ where: { id: order.id }, data: { address: address.text, lat: address.lat, lng: address.lng } });
+  await rememberAddress(db, order.customerId, address.text, address.lat, address.lng);
+
+  if (loyaltyProvider) {
+    try {
+      const offer = await loyaltyProvider.options(order.id);
+      if (offer) {
+        await db.order.update({ where: { id: order.id }, data: { loyaltyJson: serializeLoyalty({ offer, sel: {}, discountKurus: 0 }) } });
+        const fresh = (await load(db, order.id))!;
+        return { ok: true, done: false, loyalty: { offer, totalKurus: fresh.totalKurus, discountKurus: fresh.discountKurus, payableKurus: Math.max(0, fresh.totalKurus - fresh.discountKurus) } };
+      }
+    } catch (err) {
+      logger.warn({ err: (err as Error).message, orderId }, "Web siparişi: kupon/puan seçenekleri alınamadı, sipariş indirimsiz tamamlanıyor");
+    }
+  }
+  await completeWebOrder(db, cloud, order.id);
+  return { ok: true, done: true };
+}
+
+/** Web seçimini Suitable seçimine çevirir (seçenekler siparişte saklanan teklif listesinden; istemcinin gönderdiği kimliklere güvenilmez). */
+function toApiSelection(order: FullOrder, offer: LoyaltyOffer, w: WebSelection, campaignFreeKurus: number): ApiSelection {
+  const sel: ApiSelection = {};
+  if (typeof w.couponIndex === "number" && offer.coupons[w.couponIndex]) sel.couponId = offer.coupons[w.couponIndex].id;
+  const gifts = (w.giftIndexes ?? []).map((i) => offer.gifts[i]?.id).filter((x): x is string => !!x);
+  if (gifts.length) sel.giftIds = [...new Set(gifts)];
+  if (w.usePoints && offer.points) {
+    const needed = Math.ceil(Math.max(0, order.totalKurus - campaignFreeKurus) / 100 / offer.points.pointValue);
+    sel.pointsToRedeem = Math.max(0, Math.min(offer.points.redeemable, needed));
+  }
+  return sel;
+}
+
+/** Kupon/puan seçiminin indirimini hesaplar; kaydetmez (sayfada "ödenecek tutar" gösterilir). */
+export async function webLoyaltyPreview(db: PrismaClient, orderId: number, customerId: number, w: WebSelection): Promise<WebResult<{ loyaltyKurus: number; campaignKurus: number; payableKurus: number; pointsUsed: number }>> {
+  const order = await webDraft(db, orderId, customerId);
+  const state = order ? parseLoyalty(order.loyaltyJson) : null;
+  if (!order || !state || !loyaltyProvider) return STATE_ERROR;
+  const sel = toApiSelection(order, state.offer, w, order.discountKurus);
+  if (!hasSelection(sel)) return { ok: true, loyaltyKurus: 0, campaignKurus: order.discountKurus, payableKurus: Math.max(0, order.totalKurus - order.discountKurus), pointsUsed: 0 };
+  const res = await loyaltyProvider.preview(order.id, sel);
+  if (!res.ok) return { ok: false, code: "rejected", error: res.reason };
+  return { ok: true, loyaltyKurus: res.loyaltyKurus, campaignKurus: res.campaignKurus, payableKurus: Math.max(0, order.totalKurus - res.campaignKurus - res.loyaltyKurus), pointsUsed: res.pointsUsed };
+}
+
+/** Kupon/puan seçimi onaylandı (ya da "kullanmayacağım"): indirim kaydedilir, sipariş tamamlanır. */
+export async function webLoyaltyConfirm(db: PrismaClient, cloud: Messenger | null, orderId: number, customerId: number, w: WebSelection): Promise<WebResult<{ done: true }>> {
+  const order = await webDraft(db, orderId, customerId);
+  const state = order ? parseLoyalty(order.loyaltyJson) : null;
+  if (!order || !state) return STATE_ERROR;
+  const sel = toApiSelection(order, state.offer, w, order.discountKurus);
+  if (hasSelection(sel) && loyaltyProvider) {
+    const res = await loyaltyProvider.preview(order.id, sel);
+    if (!res.ok) return { ok: false, code: "rejected", error: res.reason };
+    const next: LoyaltyState = { ...state, sel, discountKurus: res.loyaltyKurus, pointsUsed: res.pointsUsed };
+    const note = [order.discountNote, selectionSummary(next)].filter(Boolean).join(" + ").slice(0, 120);
+    await db.order.update({ where: { id: order.id }, data: { discountKurus: res.campaignKurus + res.loyaltyKurus, discountNote: note, loyaltyJson: serializeLoyalty(next) } });
+  } else {
+    await db.order.update({ where: { id: order.id }, data: { loyaltyJson: null } });
+  }
+  await completeWebOrder(db, cloud, order.id);
+  return { ok: true, done: true };
+}
+
+/** Web taslağı tamamlandı: sipariş hazır olur, yazışmaya sipariş kaydı düşer, müşteriye onay (özet) mesajı gider. */
+async function completeWebOrder(db: PrismaClient, cloud: Messenger | null, orderId: number): Promise<void> {
+  const order = (await load(db, orderId))!;
+  await db.message.create({
+    data: { brandId: order.brandId, customerId: order.customerId, direction: "IN", type: "order", body: `Sipariş #${order.id} · ${formatTRY(order.totalKurus)} (web)`, waMessageId: `${order.waMessageId}:msg`, status: "RECEIVED", orderId: order.id, channel: order.channel },
+  }).catch(() => undefined); // aynı sipariş iki kez tamamlanmaya çalışılırsa kayıt tekrarlanmaz
+  await db.orderChange.create({ data: { orderId, text: "Müşteri ödeme, adres ve kupon/puan adımlarını web sipariş sayfasında tamamladı." } });
+  await db.order.update({ where: { id: orderId }, data: { stage: "READY" } });
+  // Tek mesaj: onay + ürün listesi (müşteri sohbette siparişinin özetini görür; 24 saat içindeki yanıt mesajı ücretsizdir)
+  const fresh = (await db.order.findUnique({ where: { id: orderId }, include: { brand: true, customer: true, items: { include: { options: true } } } }))!;
+  if (!canSend(cloud, fresh)) return;
+  const body = `${await render(db, fresh, "CONFIRMED")}\n\n${itemLines(fresh.items)}`;
+  try {
+    const id = await cloud.sendText(...addr(fresh), body);
+    await log(db, fresh, "text", body, id);
+  } catch (err) {
+    await reportFailure(db, fresh, "Web siparişi onay mesajı", body, err);
+  }
+}
+
+/** Yarım bırakılan web taslaklarını sessizce iptal eder (müşteriye mesaj gitmez; personel panelinde zaten görünmüyorlardı). */
+export async function cancelStaleWebDrafts(db: PrismaClient, now = new Date(), customer?: { brandId: number; customerId: number; exceptId: number }): Promise<number> {
+  const where = customer
+    ? { status: "NEW", stage: WEB_STAGE, brandId: customer.brandId, customerId: customer.customerId, id: { not: customer.exceptId } }
+    : { status: "NEW", stage: WEB_STAGE, createdAt: { lt: new Date(now.getTime() - WEB_DRAFT_TTL_MS) } };
+  const stale = await db.order.findMany({ where, select: { id: true } });
+  for (const o of stale) {
+    await db.order.update({ where: { id: o.id }, data: { status: "CANCELLED" } });
+    await db.orderChange.create({ data: { orderId: o.id, text: customer ? "Müşteri web sayfasında yeni sepet gönderdi; yarım kalan taslak iptal edildi." : "Web sipariş sayfasında yarım bırakıldı; taslak otomatik iptal edildi." } });
+  }
+  return stale.length;
+}

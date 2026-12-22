@@ -1,6 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import { logger } from "../lib/logger";
-import { WAITING_STAGES, resendPendingQuestion, skipLoyalty } from "./order-flow";
+import { WAITING_STAGES, cancelStaleWebDrafts, resendPendingQuestion, skipLoyalty } from "./order-flow";
 import { sendMenu } from "./menu-message";
 import { findMergeTarget } from "./order-merge";
 import { orderVars, renderTemplate, templateFor } from "./order-messages";
@@ -26,6 +26,7 @@ export function timeoutAction(order: { status: string; stage: string; promptedAt
 /** Bir tur: süresi dolan siparişlerde soruyu tekrarlar + hatırlatma gönderir ya da siparişi iptal edip müşteriye bildirir. Hata fırlatmaz. */
 export async function runOrderTimeouts(db: PrismaClient, cloud: Messenger | null, now = new Date()): Promise<{ reminded: number; cancelled: number }> {
   const result = { reminded: 0, cancelled: 0 };
+  result.cancelled += await cancelStaleWebDrafts(db, now).catch(() => 0);
   if (!cloud) return result;
   const waiting = await db.order.findMany({ where: { status: "NEW", stage: { in: WAITING_STAGES }, promptedAt: { not: null } }, include: { brand: true, customer: true } });
   for (const order of waiting) {
