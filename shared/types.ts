@@ -202,6 +202,8 @@ export interface PaymentTypeDto {
   id: number;
   name: string;
   discountPercent: number;
+  /** Siparişte gerçekten uygulanan oran: POS kampanyaları kullanılırken 0 (panelde "%15 indirim" yazmasın) */
+  appliedPercent: number;
   enabled: boolean;
 }
 

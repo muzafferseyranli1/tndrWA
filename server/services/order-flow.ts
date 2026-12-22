@@ -6,7 +6,7 @@ import { rememberAddress } from "./addresses";
 import { applyAnswer, applyGate, needsOptions, nextQuestion, parseChoiceText, type Question } from "./options";
 import { orderVars, renderTemplate, templateFor, type MessageKey, type TemplateVars } from "./order-messages";
 import { recordFailedOutbound, recordOutbound } from "./outbound";
-import { apiDiscountsActive, orderCampaignAvailable, orderDiscount } from "./discount";
+import { apiDiscountsActive, orderCampaignAvailable, orderDiscount, paymentPercent } from "./discount";
 import { ET_TANDIR_CAMPAIGN } from "../../shared/campaigns";
 import { getMinBasket, sendMinBasketNotice } from "./hours";
 import { itemLines } from "./order-edit";
@@ -661,8 +661,9 @@ export async function handleOrderReply(db: PrismaClient, cloud: Messenger | null
 async function choosePayment(db: PrismaClient, cloud: Messenger | null, order: FullOrder, paymentTypeId: number): Promise<void> {
   const type = await db.paymentType.findFirst({ where: { id: paymentTypeId, brandId: order.brandId, enabled: true } });
   if (!type) return;
-  await db.order.update({ where: { id: order.id }, data: { paymentTypeId: type.id, paymentLabel: type.name, discountPercent: type.discountPercent } });
-  const { discountKurus, note } = await orderDiscount(db, order.id, type.discountPercent);
+  const percent = await paymentPercent(db, type);
+  await db.order.update({ where: { id: order.id }, data: { paymentTypeId: type.id, paymentLabel: type.name, discountPercent: percent } });
+  const { discountKurus, note } = await orderDiscount(db, order.id, percent);
   await db.order.update({ where: { id: order.id }, data: { stage: "AWAITING_ADDRESS", discountKurus, discountNote: note } });
   await askAddress(db, cloud, (await load(db, order.id))!);
 }

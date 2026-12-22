@@ -10,7 +10,7 @@ import { resolveBrand } from "../services/brands";
 import { notifyOrderStatus } from "../services/order-messages";
 import { EDITABLE_STATUSES, EditError, addItem, editDetails, removeItem, sendUpdateNotice, setQuantity } from "../services/order-edit";
 import { ORDER_STATUSES, type OrderStatus } from "../services/orders";
-import { orderDiscount } from "../services/discount";
+import { orderDiscount, paymentPercent } from "../services/discount";
 import { newRatingToken } from "../services/ratings";
 import type { Messenger } from "../services/messenger";
 
@@ -140,8 +140,9 @@ export function ordersRouter(db: PrismaClient, cloud: Messenger | null, publicBa
     if (parsed.data.paymentTypeId !== undefined) {
       const type = await db.paymentType.findFirst({ where: { id: parsed.data.paymentTypeId, brandId: existing.brandId } });
       if (!type) return res.status(400).json({ error: "Ödeme şekli bulunamadı." });
-      const { discountKurus, note } = await orderDiscount(db, existing.id, type.discountPercent);
-      Object.assign(data, { paymentTypeId: type.id, paymentLabel: type.name, discountPercent: type.discountPercent, discountKurus, discountNote: note });
+      const percent = await paymentPercent(db, type);
+      const { discountKurus, note } = await orderDiscount(db, existing.id, percent);
+      Object.assign(data, { paymentTypeId: type.id, paymentLabel: type.name, discountPercent: percent, discountKurus, discountNote: note });
     }
     const updated = await db.order.update({ where: { id }, data, include: INCLUDE });
     res.json(toOrderDto(updated));

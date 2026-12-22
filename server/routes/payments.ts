@@ -3,12 +3,13 @@ import { z } from "zod";
 import type { PaymentType, PrismaClient } from "@prisma/client";
 import type { PaymentTypeDto } from "../../shared/types";
 import { resolveBrand } from "../services/brands";
+import { apiDiscountsActive } from "../services/discount";
 import { moveInOrder } from "./products";
 
 /** WhatsApp seçim listesi en fazla 10 satır alır. */
 export const MAX_ENABLED_PAYMENT_TYPES = 10;
 
-const toDto = (p: PaymentType): PaymentTypeDto => ({ id: p.id, name: p.name, discountPercent: p.discountPercent, enabled: p.enabled });
+const toDto = (p: PaymentType, api = false): PaymentTypeDto => ({ id: p.id, name: p.name, discountPercent: p.discountPercent, appliedPercent: api ? 0 : p.discountPercent, enabled: p.enabled });
 
 const body = z.object({
   name: z.string().trim().min(1, "Ad gerekli.").max(24, "Ad en fazla 24 karakter olabilir (WhatsApp listesi sınırı)."),
@@ -25,7 +26,8 @@ export function paymentsRouter(db: PrismaClient): Router {
     const brand = await resolveBrand(db, req.query.brandId);
     if (!brand) return res.status(404).json({ error: "Marka bulunamadı." });
     const rows = await db.paymentType.findMany({ where: { brandId: brand.id }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }] });
-    res.json(rows.map(toDto));
+    const api = await apiDiscountsActive(db);
+    res.json(rows.map((r) => toDto(r, api)));
   });
 
   router.post("/", async (req, res) => {
@@ -39,7 +41,7 @@ export function paymentsRouter(db: PrismaClient): Router {
     }
     const last = await db.paymentType.findFirst({ where: { brandId: brand.id }, orderBy: { sortOrder: "desc" } });
     const created = await db.paymentType.create({ data: { brandId: brand.id, name: parsed.data.name, discountPercent: parsed.data.discountPercent, enabled: parsed.data.enabled, sortOrder: (last?.sortOrder ?? -1) + 1 } });
-    res.status(201).json(toDto(created));
+    res.status(201).json(toDto(created, await apiDiscountsActive(db)));
   });
 
   router.put("/:id", async (req, res) => {
@@ -54,7 +56,7 @@ export function paymentsRouter(db: PrismaClient): Router {
       return res.status(409).json({ error: `En fazla ${MAX_ENABLED_PAYMENT_TYPES} ödeme şekli açık olabilir (WhatsApp listesi sınırı).` });
     }
     const updated = await db.paymentType.update({ where: { id }, data: parsed.data });
-    res.json(toDto(updated));
+    res.json(toDto(updated, await apiDiscountsActive(db)));
   });
 
   router.post("/:id/move", async (req, res) => {

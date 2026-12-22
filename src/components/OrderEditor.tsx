@@ -109,7 +109,7 @@ export default function OrderEditor({ order, onChanged, onClose }: { order: Orde
               .map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
-                  {p.discountPercent > 0 ? ` (%${p.discountPercent} indirim)` : ""}
+                  {p.appliedPercent > 0 ? ` (%${p.appliedPercent} indirim)` : ""}
                 </option>
               ))}
           </select>

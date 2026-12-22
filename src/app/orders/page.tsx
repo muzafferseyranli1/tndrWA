@@ -448,7 +448,7 @@ export default function OrdersPage() {
                     <span className="block text-lg font-semibold tabular-nums">{o.discountText ? o.payableText : o.totalText}</span>
                     {o.discountText && (
                       <span className="block text-xs text-slate-500">
-                        {o.totalText} {o.discountText} {o.discountNote ? "" : `(%${o.discountPercent})`}
+                        {o.totalText} {o.discountText} {o.discountText && !o.discountNote && o.discountPercent > 0 ? `(%${o.discountPercent})` : ""}
                       </span>
                     )}
                     {o.discountNote && <span className="mt-0.5 block rounded bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-800">🎉 {o.discountNote}</span>}

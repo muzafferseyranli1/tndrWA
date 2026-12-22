@@ -4,7 +4,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  * WhatsApp web siparişi: müşteriye sohbette imzalı bir bağlantı gider; bağlantıyı açan kişi o müşteri sayılır
  * (kimlik doğrulaması WhatsApp'tan gelir, ayrı giriş yoktur). Bağlantı süreli ve müşteriye/markaya özeldir.
  */
-export const WEB_ORDER_TTL_MS = 12 * 60 * 60 * 1000;
+export const WEB_ORDER_TTL_MS = 2 * 60 * 60 * 1000;
 
 let config: { secret: string; baseUrl: string } | null = null;
 

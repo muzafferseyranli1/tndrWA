@@ -17,6 +17,14 @@ export async function apiDiscountsActive(db: Db): Promise<boolean> {
   return !!apiProvider && (await db.setting.findUnique({ where: { key: "pos.writeMode" } }))?.value === "api";
 }
 
+/**
+ * Ödeme şeklinin siparişe yazılacak indirim oranı: POS kampanyaları kullanılırken paneldeki sabit oranlar (Nakit %15 gibi) geçersizdir, 0 döner.
+ * Böylece panelde, notlarda ve POS'a giden açıklamada eski oran görünmez; indirim yalnız POS'un değerlendirmesinden gelir.
+ */
+export async function paymentPercent(db: Db, type: { discountPercent: number }): Promise<number> {
+  return (await apiDiscountsActive(db)) ? 0 : type.discountPercent;
+}
+
 async function discountInput(db: Db, orderId: number, paymentPercent: number): Promise<DiscountInput> {
   const order = await db.order.findUniqueOrThrow({ where: { id: orderId }, include: { brand: true, items: true } });
   const ids = order.items.map((i) => i.productId).filter((id): id is number => id !== null);

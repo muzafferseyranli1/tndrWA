@@ -2,7 +2,7 @@ import type { Brand, Customer, Order, OrderItem, OrderItemOption, PrismaClient }
 import { availabilityOf, type ProductStatus } from "../../shared/availability";
 import { formatTRY, percentOf } from "../../shared/money";
 import { rememberAddress } from "./addresses";
-import { orderDiscount } from "./discount";
+import { orderDiscount, paymentPercent } from "./discount";
 import { describeOptions } from "./option-format";
 import { orderVars, renderTemplate, templateFor } from "./order-messages";
 import { recordOutbound } from "./outbound";
@@ -163,9 +163,10 @@ export async function editDetails(db: Db, orderId: number, patch: DetailsPatch):
   if (patch.paymentTypeId !== undefined && patch.paymentTypeId !== order.paymentTypeId) {
     const type = await db.paymentType.findFirst({ where: { id: patch.paymentTypeId, brandId: order.brandId } });
     if (!type) throw new EditError("Ödeme şekli bulunamadı.", 404);
-    await db.order.update({ where: { id: orderId }, data: { paymentTypeId: type.id, paymentLabel: type.name, discountPercent: type.discountPercent } });
+    const percent = await paymentPercent(db, type);
+    await db.order.update({ where: { id: orderId }, data: { paymentTypeId: type.id, paymentLabel: type.name, discountPercent: percent } });
     await recalc(db, orderId);
-    await note(db, orderId, `Ödeme şekli değişti: ${order.paymentLabel || "(yok)"} → ${type.name} (%${type.discountPercent} indirim)`);
+    await note(db, orderId, `Ödeme şekli değişti: ${order.paymentLabel || "(yok)"} → ${type.name}${percent > 0 ? ` (%${percent} indirim)` : ""}`);
     noticeNeeded = true;
   }
   if (noticeNeeded) await needsNotice(db, orderId);

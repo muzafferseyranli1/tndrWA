@@ -117,7 +117,7 @@ export default function MessagesPage() {
                 <span>
                   <span className="font-medium">Web sipariş sayfası (deneme)</span>
                   <span className="block text-slate-500">
-                    Müşteriye &quot;Menüyü aç&quot; düğmesi gider; menü, resimler ve sepet web sayfasında hazırlanır (Telegram menüsünün aynısı). Müşteri, kendisine gelen bağlantıyla tanınır; 12 saat geçerlidir. Sipariş sonrası adres, ödeme ve puan adımları WhatsApp&apos;ta sürer. Bağlantı gönderilemezse katalog düğmesi gider. Beğenilmezse buradan &quot;Katalog düğmesi&quot;ni seçmek eski düzeni hemen geri getirir.
+                    Müşteriye &quot;Menüyü aç&quot; düğmesi gider; menü, resimler ve sepet web sayfasında hazırlanır (Telegram menüsünün aynısı). Müşteri, kendisine gelen bağlantıyla tanınır; bağlantı 2 saat geçerlidir. Sipariş sonrası adres, ödeme ve puan adımları WhatsApp&apos;ta sürer. Bağlantı gönderilemezse katalog düğmesi gider. Beğenilmezse buradan &quot;Katalog düğmesi&quot;ni seçmek eski düzeni hemen geri getirir.
                   </span>
                 </span>
               </label>
