@@ -5,16 +5,19 @@ import { getCatalogThumbnail } from "./catalog-thumb";
 import { recordFailedOutbound, recordOutbound } from "./outbound";
 import { CloudApiError } from "./whatsapp-cloud";
 import type { Messenger } from "./messenger";
+import { webOrderLink } from "./web-order";
 
 /**
  * Müşteriye giden menü mesajı (karşılama, panelden "Katalog gönder", sonlanan siparişten sonra):
  * - "catalog": "Kataloğu görüntüle" düğmesi (WhatsApp katalog ekranı; sıralama ve kategoriler Meta'nın elinde).
+ * - "web": müşteriye imzalı bir bağlantı gider; menü ve sepet web sayfasında kurulur (Telegram Mini App'in WhatsApp karşılığı).
+ *   Bağlantı kurulamazsa ya da gönderilemezse katalog düğmesine düşer; ayar "catalog"a çevrilince eski düzen hemen geri gelir.
  * - "list": kategorili ürün listesi; bölümler ve ürünler paneldeki sırayla görünür.
  *   Tek mesaja sığmazsa (10 kategori / 30 ürün) önce KATEGORİ LİSTESİ gider; müşteri seçince o kategorinin ürün listesi gelir
  *   (30'dan fazla ürünlü kategori birden çok mesaja bölünür). Gönderilemezse katalog düğmesi gider.
  */
-export type MenuMode = "catalog" | "list";
-export const MENU_MODES: MenuMode[] = ["catalog", "list"];
+export type MenuMode = "catalog" | "list" | "web";
+export const MENU_MODES: MenuMode[] = ["catalog", "list", "web"];
 export const LIST_MAX_SECTIONS = 10;
 export const LIST_MAX_ITEMS = 30;
 /** WhatsApp liste mesajı en fazla 10 satır: sayfa başına 9 kategori + "Diğer kategoriler" */
@@ -30,7 +33,7 @@ const modeKey = (brandCode: string) => `catalog.mode.${brandCode}`;
 
 export async function getMenuMode(db: PrismaClient, brandCode: string): Promise<MenuMode> {
   const row = await db.setting.findUnique({ where: { key: modeKey(brandCode) } });
-  return row?.value === "list" ? "list" : "catalog";
+  return row?.value === "list" || row?.value === "web" ? row.value : "catalog";
 }
 
 export async function setMenuMode(db: PrismaClient, brandCode: string, mode: MenuMode): Promise<void> {
@@ -137,7 +140,19 @@ async function sendCategoryList(cloud: Messenger, brand: Brand, to: string, text
 /** Markanın ayarına göre menü mesajını gönderir; mesaj kimliğini döndürür. Liste gönderilemezse katalog düğmesine düşer. */
 export async function sendMenu(db: PrismaClient, cloud: Messenger, brand: Brand, to: string, text: string): Promise<string | null> {
   if (!brand.waPhoneNumberId) throw new CloudApiError(`${brand.name} için Cloud API telefon numarası kimliği girilmemiş.`);
-  if (brand.metaCatalogId && (await getMenuMode(db, brand.code)) === "list") {
+  const mode = await getMenuMode(db, brand.code);
+  if (mode === "web" && cloud.sendCtaUrl) {
+    try {
+      const customer = await db.customer.findUnique({ where: { waId: to }, select: { id: true } });
+      const url = customer ? webOrderLink(brand.code, { brandId: brand.id, customerId: customer.id }) : null;
+      if (url) return await cloud.sendCtaUrl(brand.waPhoneNumberId, to, `${text}\n\nMenüyü açıp sepetinizi hazırlayın; sipariş burada devam eder.`.trim(), "Menüyü aç", url);
+      logger.warn({ brand: brand.code }, "Web sipariş bağlantısı kurulamadı, katalog düğmesi gönderiliyor");
+    } catch (err) {
+      if (!(err instanceof CloudApiError)) throw err;
+      logger.warn({ code: err.code, err: err.message, brand: brand.code }, "Web sipariş bağlantısı gönderilemedi, katalog düğmesi gönderiliyor");
+    }
+  }
+  if (brand.metaCatalogId && mode === "list") {
     const plan = await buildMenuList(db, brand.id);
     try {
       if (plan.fits) return await cloud.sendProductList(brand.waPhoneNumberId, to, { catalogId: brand.metaCatalogId, header: header(brand), body: text, sections: plan.sections });

@@ -6,8 +6,8 @@ export type Role = "ADMIN" | "USER";
 // /uploads/: Meta ürün görsellerini girişsiz çekebilmeli
 // / ve /m/<marka>: herkese açık açılış sayfası (QR kodunun gittiği yer); /api/public/: onun verisi ve sayacı
 // /icons/, /manifest.webmanifest, /sw.js, /offline.html: tabletin paneli uygulama olarak kurabilmesi için (giriş öncesi de istenir)
-// /tg/ ve /api/tg/: Telegram Mini App (menü ve sepet); sipariş Telegram imzasıyla doğrulanır
-const PUBLIC_PREFIXES = ["/_next/", "/favicon.ico", "/uploads/", "/m/", "/api/public/", "/icons/", "/tg/", "/api/tg/"];
+// /s/ ve /api/wo/: WhatsApp web sipariş sayfası (imzalı bağlantıyla); /tg/ ve /api/tg/: Telegram Mini App (menü ve sepet); sipariş Telegram imzasıyla doğrulanır
+const PUBLIC_PREFIXES = ["/_next/", "/favicon.ico", "/uploads/", "/m/", "/api/public/", "/icons/", "/tg/", "/api/tg/", "/s/", "/api/wo/"];
 // /api/webhooks/waha: WAHA oturumsuz çağırır; kimlik doğrulaması HMAC imzasıyla yapılır
 // /giris (eski adı /kayit): masadaki QR'ın açtığı giriş sayfası; /menu: herkese açık menü
 const PUBLIC_PATHS = new Set(["/", "/kayit", "/giris", "/menu", "/gizlilik", "/veri-silme", "/login", "/api/auth/login", "/api/health", "/api/webhooks/waha", "/api/webhooks/meta", "/manifest.webmanifest", "/sw.js", "/offline.html"]);

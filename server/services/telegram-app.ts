@@ -165,15 +165,17 @@ const clean = (s: string) => s.replace(/[\u0000-\u001f\u007f]/g, " ").trim();
 
 export async function createTelegramOrder(
   db: PrismaClient,
-  input: { brand: Brand; customer: Customer; requestId: string; lines: OrderLineInput[]; note?: string; now?: Date },
+  input: { brand: Brand; customer: Customer; requestId: string; lines: OrderLineInput[]; note?: string; now?: Date; channel?: "telegram" | "whatsapp" },
 ): Promise<TgOrderResult> {
   const { brand, customer } = input;
   const now = input.now ?? new Date();
+  const channel = input.channel ?? "telegram";
   if (!customer.waId) return { status: "rejected", reason: "phone", message: "Siparişiniz için telefon numaranızı paylaşmanız gerekiyor." };
   if (!input.lines.length) return { status: "rejected", reason: "empty", message: "Sepetiniz boş." };
   if (input.lines.length > MAX_LINES) return { status: "rejected", reason: "invalid", message: "Sepette çok fazla kalem var." };
 
-  const waMessageId = `tg:order:${brand.code}:${customer.tgId}:${input.requestId}`;
+  // Kimlik kanala göre: Telegram'da tgId, WhatsApp web siparişinde müşteri kaydı (aynı requestId iki kez sipariş açmaz)
+  const waMessageId = channel === "telegram" ? `tg:order:${brand.code}:${customer.tgId}:${input.requestId}` : `wa:web:${brand.code}:${customer.id}:${input.requestId}`;
   const dup = await db.order.findUnique({ where: { waMessageId }, select: { id: true } });
   if (dup) return { status: "duplicate", orderId: dup.id };
 
@@ -230,7 +232,7 @@ export async function createTelegramOrder(
   }
 
   const minKurus = await getMinBasket(db, brand.code);
-  if (minKurus > 0 && total < minKurus && !(await findMergeTarget(db, brand.id, customer.id, null, now, "telegram"))) {
+  if (minKurus > 0 && total < minKurus && !(await findMergeTarget(db, brand.id, customer.id, null, now, channel))) {
     return { status: "rejected", reason: "minBasket", message: `Minimum sepet tutarı ${formatTRY(minKurus)}.`, totalKurus: total, minKurus };
   }
 
@@ -238,10 +240,10 @@ export async function createTelegramOrder(
     const order = await db.$transaction(async (tx) => {
       const created = await tx.order.create({
         // Seçenekler Mini App'te seçildi: sohbet ödeme sorusundan devam eder (KVKK onayı ve açık siparişe ekleme soruları yine sorulur)
-        data: { brandId: brand.id, customerId: customer.id, channel: "telegram", waMessageId, stage: "AWAITING_OPTIONS", note: clean(input.note ?? "").slice(0, 300), totalKurus: total, items: { create: items } },
+        data: { brandId: brand.id, customerId: customer.id, channel, waMessageId, stage: "AWAITING_OPTIONS", note: clean(input.note ?? "").slice(0, 300), totalKurus: total, items: { create: items } },
       });
       await tx.message.create({
-        data: { brandId: brand.id, customerId: customer.id, direction: "IN", type: "order", body: `Sipariş #${created.id} · ${formatTRY(total)}`, waMessageId: `${waMessageId}:msg`, status: "RECEIVED", orderId: created.id, channel: "telegram" },
+        data: { brandId: brand.id, customerId: customer.id, direction: "IN", type: "order", body: `Sipariş #${created.id} · ${formatTRY(total)}`, waMessageId: `${waMessageId}:msg`, status: "RECEIVED", orderId: created.id, channel },
       });
       return created;
     });

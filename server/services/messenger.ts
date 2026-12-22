@@ -25,6 +25,8 @@ export interface Messenger {
   sendList(to1: string, to2: string, input: ListInput): Promise<string | null>;
   sendCatalog(to1: string, to2: string, text: string, thumbnailRetailerId?: string | null): Promise<string | null>;
   sendProductList(to1: string, to2: string, input: { catalogId: string; header: string; body: string; sections: { title: string; retailerIds: string[] }[] }): Promise<string | null>;
+  /** Bağlantı açan düğmeli mesaj (yalnız WhatsApp; web sipariş sayfası). */
+  sendCtaUrl?(to1: string, to2: string, body: string, buttonText: string, url: string): Promise<string | null>;
   /** Bu adrese gönderilebilir mi (kanal yapılandırılmış mı)? Yoksa gönderim sessizce atlanır. */
   can?(first: string): boolean;
 }
@@ -77,6 +79,10 @@ export class Gateway implements Messenger {
   async sendCatalog(first: string, to: string, text: string, thumbnailRetailerId?: string | null): Promise<string | null> {
     if (first.startsWith(TG_PREFIX)) throw new Error("Katalog mesajı yalnız WhatsApp'ta gönderilir.");
     return this.wa().sendCatalog(first, to, text, thumbnailRetailerId);
+  }
+  async sendCtaUrl(first: string, to: string, body: string, buttonText: string, url: string): Promise<string | null> {
+    if (first.startsWith(TG_PREFIX)) throw new Error("Bağlantı düğmesi yalnız WhatsApp'ta gönderilir.");
+    return this.wa().sendCtaUrl(first, to, body, buttonText, url);
   }
   async sendProductList(first: string, to: string, input: Parameters<WhatsappCloudClient["sendProductList"]>[2]): Promise<string | null> {
     if (first.startsWith(TG_PREFIX)) throw new Error("Ürün listesi yalnız WhatsApp'ta gönderilir.");

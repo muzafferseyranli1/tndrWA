@@ -234,6 +234,21 @@ export class WhatsappCloudClient {
     return out.messages?.[0]?.id ?? null;
   }
 
+  /** Bağlantı açan tek düğmeli mesaj (web sipariş sayfası). Düğme metni en fazla 20 karakter. */
+  async sendCtaUrl(phoneNumberId: string, to: string, body: string, buttonText: string, url: string): Promise<string | null> {
+    const out = await this.call<{ messages?: { id?: string }[] }>(`${phoneNumberId}/messages`, {
+      method: "POST",
+      json: {
+        messaging_product: "whatsapp",
+        recipient_type: "individual",
+        to,
+        type: "interactive",
+        interactive: { type: "cta_url", body: { text: body }, action: { name: "cta_url", parameters: { display_text: buttonText.slice(0, 20), url } } },
+      },
+    });
+    return out.messages?.[0]?.id ?? null;
+  }
+
   /** Numaranın görünen adı ve durumu: jetonun geçerli olduğunu da doğrular. */
   async phoneInfo(phoneNumberId: string): Promise<PhoneInfo> {
     const out = await this.call<{ display_phone_number?: string; verified_name?: string; quality_rating?: string; platform_type?: string }>(

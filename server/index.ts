@@ -45,6 +45,8 @@ import { startOrderTimeouts } from "./services/order-timeouts";
 import { startDeliveryFallback } from "./services/pos-tracking";
 import { TelegramClient } from "./services/telegram";
 import { telegramAppRouter } from "./routes/telegram-app";
+import { webOrderRouter } from "./routes/web-order";
+import { configureWebOrder } from "./services/web-order";
 import { Gateway } from "./services/messenger";
 import { configureTelegramBots } from "./services/telegram-bot";
 import { repeatOrderIfAsked } from "./services/repeat-order";
@@ -171,6 +173,8 @@ async function main() {
 
   app.use("/api/public", publicRouter(db));
   app.use("/api/tg", telegramAppRouter(db, env, gateway));
+  configureWebOrder({ secret: env.sessionSecret, baseUrl: env.publicBaseUrl });
+  app.use("/api/wo", webOrderRouter(db, gateway));
   // POS eklentisi: oturum çerezi yok, kendi anahtarıyla doğrulanır (auth'tan ÖNCE bağlanmalı)
   // Katalog eşitleyici aşağıda kurulur; POS menüsünden gelen fiyat değişiklikleri ona sonradan bağlanır
   let posPriceChange: (brandId: number) => void = () => undefined;

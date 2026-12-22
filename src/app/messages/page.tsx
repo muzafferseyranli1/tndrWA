@@ -7,7 +7,7 @@ import { api } from "@/lib/api";
 import { useBrands } from "@/lib/brand";
 import type { MessageTemplateDto } from "@shared/types";
 
-type MenuMode = "catalog" | "list";
+type MenuMode = "catalog" | "list" | "web";
 
 interface ThumbData {
   retailerId: string | null;
@@ -48,7 +48,7 @@ export default function MessagesPage() {
     setThumbMsg("");
     try {
       setThumb(await api<ThumbData>("/api/catalog-thumbnail", { method: "PUT", json: { brandId, mode } }));
-      setThumbMsg(mode === "list" ? "Kaydedildi. Menü artık kategorili ürün listesi olarak gider." : "Kaydedildi. Menü artık katalog düğmesiyle gider.");
+      setThumbMsg(mode === "list" ? "Kaydedildi. Menü artık kategorili ürün listesi olarak gider." : mode === "web" ? "Kaydedildi. Menü artık web sipariş sayfası bağlantısı olarak gider." : "Kaydedildi. Menü artık katalog düğmesiyle gider.");
     } catch (e) {
       setThumbMsg((e as Error).message);
     }
@@ -109,6 +109,15 @@ export default function MessagesPage() {
                   <span className="font-medium">Kategorili ürün listesi</span>
                   <span className="block text-slate-500">
                     Ürünler kategori başlıkları altında, Ürünler sayfasındaki sırayla görünür; müşteri yine sepete ekleyip sipariş verir. Tek mesaja en fazla {thumb.list.maxSections} kategori ve {thumb.list.maxItems} ürün sığar; sığmazsa önce kategori listesi gider, müşteri seçtiği kategorinin ürünlerini alır. WhatsApp kabul etmezse katalog düğmesi gider.
+                  </span>
+                </span>
+              </label>
+              <label className="flex cursor-pointer items-start gap-2 text-sm">
+                <input type="radio" name="menu-mode" className="mt-1" checked={thumb.mode === "web"} onChange={() => saveMode("web")} />
+                <span>
+                  <span className="font-medium">Web sipariş sayfası (deneme)</span>
+                  <span className="block text-slate-500">
+                    Müşteriye &quot;Menüyü aç&quot; düğmesi gider; menü, resimler ve sepet web sayfasında hazırlanır (Telegram menüsünün aynısı). Müşteri, kendisine gelen bağlantıyla tanınır; 12 saat geçerlidir. Sipariş sonrası adres, ödeme ve puan adımları WhatsApp&apos;ta sürer. Bağlantı gönderilemezse katalog düğmesi gider. Beğenilmezse buradan &quot;Katalog düğmesi&quot;ni seçmek eski düzeni hemen geri getirir.
                   </span>
                 </span>
               </label>
