@@ -284,7 +284,7 @@ export default function OrderApp({ platform, brandCode, token }: { platform: "te
           <p className="text-lg font-semibold">Siparişiniz alındı</p>
           <p className="text-sm opacity-70">Ödeme ve adres adımlarına sohbetten devam edeceğiz.</p>
           {isWeb ? (
-            <a className="mt-2 rounded-xl px-5 py-2.5 text-sm font-medium" style={{ background: "var(--btn)", color: "var(--btn-text)" }} href={menu.waUrl ?? "https://wa.me/"}>WhatsApp'a dön</a>
+            <a className="mt-2 rounded-xl px-5 py-2.5 text-sm font-medium" style={{ background: "var(--btn)", color: "var(--btn-text)" }} href={menu.waUrl ?? "https://wa.me/"}>WhatsApp&apos;a dön</a>
           ) : (
             <button className="mt-2 rounded-xl px-5 py-2.5 text-sm font-medium" style={{ background: "var(--btn)", color: "var(--btn-text)" }} onClick={() => window.Telegram?.WebApp?.close()}>Sohbete dön</button>
           )}
