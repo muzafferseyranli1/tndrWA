@@ -23,13 +23,25 @@ type Answer = { ok?: boolean; code?: string; error?: string; done?: boolean; loy
 
 const ACCENT = "#7c3aed";
 
+/** Telegram içinde bağlantı Telegram'ın tarayıcısında açılır (Mini App kapanmaz); diğer yerlerde yeni sekme */
+function openExternal(e: React.MouseEvent, url: string) {
+  const tg = (window as unknown as { Telegram?: { WebApp?: { initData?: string; openLink?: (u: string) => void } } }).Telegram?.WebApp;
+  if (tg?.initData && tg.openLink) {
+    e.preventDefault();
+    tg.openLink(url);
+  }
+}
+
 /**
  * WhatsApp web siparişinin ödeme sayfası: KVKK onayı (ilk siparişte), ödeme şekli, adres; ardından (varsa) kupon/puan.
  * Fiyat ve indirimler sunucuda (POS kampanyalarıyla) hesaplanır; sayfa yalnız seçimi gönderir.
  */
-export default function WebCheckout({ brandCode, token, info, lines, onBack, onDone }: {
+export default function WebCheckout({ brandCode, apiBase, auth, info, lines, onBack, onDone }: {
   brandCode: string;
-  token: string;
+  /** "/api/wo" (WhatsApp web sayfası) ya da "/api/tg" (Telegram Mini App) */
+  apiBase: string;
+  /** Kimlik: { token } ya da { initData } */
+  auth: Record<string, string>;
   info: CheckoutInfo;
   lines: { name: string; qty: number; totalKurus: number }[];
   onBack: () => void;
@@ -50,7 +62,7 @@ export default function WebCheckout({ brandCode, token, info, lines, onBack, onD
   const previewSeq = useRef(0);
 
   const post = async (path: string, body: object): Promise<Answer> => {
-    const res = await fetch(`/api/wo/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ brand: brandCode, token, orderId: info.orderId, ...body }) });
+    const res = await fetch(`${apiBase}/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ brand: brandCode, ...auth, orderId: info.orderId, ...body }) });
     const j = (await res.json().catch(() => ({}))) as Answer;
     if (!res.ok && !j.error) j.error = "İşlem tamamlanamadı. Lütfen tekrar deneyin.";
     return j;
@@ -148,7 +160,7 @@ export default function WebCheckout({ brandCode, token, info, lines, onBack, onD
             <label className={`${card} flex cursor-pointer items-start gap-3 text-sm`} style={cardStyle}>
               <input type="checkbox" className="mt-1 h-4 w-4" checked={ack} onChange={(e) => setAck(e.target.checked)} style={{ accentColor: ACCENT }} />
               <span>
-                <a href={info.notice.url} target="_blank" rel="noreferrer" className="underline">Aydınlatma metnini</a> okudum; siparişim için bilgilerimin işlenmesini anladım.
+                <a href={info.notice.url} target="_blank" rel="noreferrer" className="underline" onClick={(e) => openExternal(e, info.notice!.url)}>Aydınlatma metnini</a> okudum; siparişim için bilgilerimin işlenmesini anladım.
               </span>
             </label>
           )}

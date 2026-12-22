@@ -2,12 +2,9 @@ import express, { Router } from "express";
 import { z } from "zod";
 import type { PrismaClient } from "@prisma/client";
 import { channelHref } from "../../shared/channels";
-import { logger } from "../lib/logger";
-import { sendClosedNotice, sendMinBasketNotice, sendPreorderNoticeIfNeeded } from "../services/hours";
 import type { Gateway } from "../services/messenger";
-import { cancelStaleWebDrafts, offerMergeOrStart, WEB_STAGE, webCheckoutInfo, webCheckoutSubmit, webLoyaltyConfirm, webLoyaltyPreview } from "../services/order-flow";
-import { findMergeTarget } from "../services/order-merge";
-import { buildMenu, createTelegramOrder, MAX_LINES } from "../services/telegram-app";
+import { buildMenu, MAX_LINES } from "../services/telegram-app";
+import { mountCheckout, placeCart } from "./checkout";
 import { verifyWebOrderToken, webOrderSecret } from "../services/web-order";
 
 const WINDOW_MS = 60_000;
@@ -81,75 +78,20 @@ export function webOrderRouter(db: PrismaClient, gateway: Gateway): Router {
     const { brand, customer } = who;
     if (!allowed(`cust:${brand.code}:${customer.id}`, MAX_ORDERS_PER_CUSTOMER)) return res.status(429).json({ code: "rate", error: "Çok fazla deneme. Lütfen biraz sonra tekrar deneyin." });
 
-    // Yola çıkmamış açık siparişi varsa "ekleyelim mi?" sorusu WhatsApp'ta sorulur (eski akış); yoksa ödeme/adres web sayfasında
-    const merge = await findMergeTarget(db, brand.id, customer.id, null, new Date(), "whatsapp");
-    const result = await createTelegramOrder(db, { brand, customer, requestId: parsed.data.requestId, lines: parsed.data.items, note: parsed.data.note, channel: "whatsapp", draft: !merge });
-    if (result.status === "duplicate") {
-      const info = await webCheckoutInfo(db, result.orderId);
-      const o = await db.order.findUnique({ where: { id: result.orderId }, select: { stage: true, status: true } });
-      return res.json({ ok: true, orderId: result.orderId, duplicate: true, ...(o?.stage === WEB_STAGE && o.status === "NEW" && info ? { checkout: info } : { chat: true }) });
-    }
-    if (result.status === "rejected") {
-      if (result.reason === "closed") void sendClosedNotice(db, gateway, brand, customer, new Date(), "whatsapp");
-      if (result.reason === "minBasket") void sendMinBasketNotice(db, gateway, brand, customer, result.totalKurus ?? 0, result.minKurus ?? 0, "whatsapp");
-      return res.status(409).json({ code: result.reason, error: result.message, minKurus: result.minKurus });
-    }
-
-    logger.info({ orderId: result.order.id, brand: brand.code, toplamKurus: result.order.totalKurus, taslak: !merge }, "WhatsApp web siparişi kaydedildi");
-    if (merge) {
-      res.json({ ok: true, orderId: result.order.id, chat: true });
-      void sendPreorderNoticeIfNeeded(db, gateway, result.order.id).then(() => offerMergeOrStart(db, gateway, result.order.id));
-      return;
-    }
-    await cancelStaleWebDrafts(db, new Date(), { brandId: brand.id, customerId: customer.id, exceptId: result.order.id }); // önceki yarım sepet
-    res.json({ ok: true, orderId: result.order.id, checkout: await webCheckoutInfo(db, result.order.id) });
+    const placed = await placeCart(db, gateway, { brand, customer, channel: "whatsapp", requestId: parsed.data.requestId, lines: parsed.data.items, note: parsed.data.note });
+    res.status(placed.status).json(placed.body);
   });
 
   // ---- Ödeme sayfası: KVKK onayı, ödeme şekli, adres; sonra (varsa) kupon/puan ----
-  const authBody = z.object({ brand: z.string().min(1).max(40), token: z.string().min(20).max(600), orderId: z.number().int() });
-  const checkoutBody = authBody.extend({
-    noticeAck: z.boolean().default(false),
-    paymentTypeId: z.number().int().nullable(),
-    address: z.union([z.object({ savedId: z.number().int() }), z.object({ text: z.string().max(400), lat: z.number().nullable().optional(), lng: z.number().nullable().optional() })]),
-  });
-  const selectionBody = authBody.extend({
-    selection: z.object({ couponIndex: z.number().int().min(0).max(50).nullable().optional(), usePoints: z.boolean().optional(), giftIndexes: z.array(z.number().int().min(0).max(50)).max(10).optional() }).default({}),
-  });
-
-  /** Ortak: istek gövdesini ve bağlantı anahtarını doğrular */
-  const guard = async <T extends z.ZodType<{ brand: string; token: string; orderId: number }>>(req: express.Request, res: express.Response, schema: T): Promise<{ data: z.infer<T>; brandId: number; customerId: number } | null> => {
-    if (!allowed(`ip:${req.ip ?? "?"}`, MAX_REQUESTS_PER_IP)) return void res.status(429).json({ error: "Çok fazla deneme. Lütfen biraz sonra tekrar deneyin." }), null;
-    const parsed = schema.safeParse(req.body ?? {});
-    if (!parsed.success) return void res.status(400).json({ code: "invalid", error: "Bilgiler okunamadı." }), null;
-    const who = await identify(parsed.data.brand, parsed.data.token);
-    if (!who.ok) return void res.status(who.error).json({ code: who.code, error: who.message }), null;
-    if (!allowed(`cust:${who.brand.code}:${who.customer.id}`, MAX_ORDERS_PER_CUSTOMER * 4)) return void res.status(429).json({ code: "rate", error: "Çok fazla deneme. Lütfen biraz sonra tekrar deneyin." }), null;
-    return { data: parsed.data, brandId: who.brand.id, customerId: who.customer.id };
-  };
-  const send = (res: express.Response, r: { ok: boolean; code?: string }) => res.status(r.ok ? 200 : r.code === "state" ? 409 : 422).json(r);
-  const afterDone = (orderId: number) => void sendPreorderNoticeIfNeeded(db, gateway, orderId);
-
-  router.post("/checkout", async (req, res) => {
-    const g = await guard(req, res, checkoutBody);
-    if (!g) return;
-    const d = g.data;
-    const r = await webCheckoutSubmit(db, gateway, d.orderId, g.customerId, { noticeAck: d.noticeAck, paymentTypeId: d.paymentTypeId, address: d.address });
-    send(res, r);
-    if (r.ok && r.done) afterDone(d.orderId);
-  });
-
-  router.post("/loyalty/preview", async (req, res) => {
-    const g = await guard(req, res, selectionBody);
-    if (!g) return;
-    send(res, await webLoyaltyPreview(db, g.data.orderId, g.customerId, g.data.selection));
-  });
-
-  router.post("/loyalty/confirm", async (req, res) => {
-    const g = await guard(req, res, selectionBody);
-    if (!g) return;
-    const r = await webLoyaltyConfirm(db, gateway, g.data.orderId, g.customerId, g.data.selection);
-    send(res, r);
-    if (r.ok) afterDone(g.data.orderId);
+  const authBody = z.object({ brand: z.string().min(1).max(40), token: z.string().min(20).max(600) });
+  mountCheckout(router, db, gateway, async (req) => {
+    if (!allowed(`ip:${req.ip ?? "?"}`, MAX_REQUESTS_PER_IP)) return { ok: false, status: 429, body: { error: "Çok fazla deneme. Lütfen biraz sonra tekrar deneyin." } };
+    const a = authBody.safeParse(req.body ?? {});
+    if (!a.success) return { ok: false, status: 400, body: { code: "invalid", error: "Bilgiler okunamadı." } };
+    const who = await identify(a.data.brand, a.data.token);
+    if (!who.ok) return { ok: false, status: who.error, body: { code: who.code, error: who.message } };
+    if (!allowed(`cust:${who.brand.code}:${who.customer.id}`, MAX_ORDERS_PER_CUSTOMER * 4)) return { ok: false, status: 429, body: { code: "rate", error: "Çok fazla deneme. Lütfen biraz sonra tekrar deneyin." } };
+    return { ok: true, customerId: who.customer.id };
   });
 
   return router;

@@ -3,11 +3,10 @@ import { z } from "zod";
 import type { PrismaClient } from "@prisma/client";
 import type { Env } from "../lib/env";
 import { logger } from "../lib/logger";
-import { sendClosedNotice, sendMinBasketNotice, sendPreorderNoticeIfNeeded } from "../services/hours";
 import type { Gateway } from "../services/messenger";
-import { offerMergeOrStart } from "../services/order-flow";
 import { SHARE_PHONE, say, upsertTelegramCustomer, type TelegramContext } from "../services/telegram-bot";
-import { buildMenu, createTelegramOrder, MAX_LINES, validateInitData } from "../services/telegram-app";
+import { buildMenu, MAX_LINES, validateInitData } from "../services/telegram-app";
+import { mountCheckout, placeCart } from "./checkout";
 
 const WINDOW_MS = 60_000;
 /** Doğrulanmış Telegram kullanıcısı başına dakikada en fazla bu kadar sipariş denemesi; IP başına sınır (imza doğrulanmadan önce) daha gevşektir */
@@ -91,20 +90,26 @@ export function telegramAppRouter(db: PrismaClient, env: Env, gateway: Gateway):
     const client = gateway.telegramClient(bot.brand.code);
     const ctx: TelegramContext | null = client ? { db, brand: bot.brand, client, gateway, publicBaseUrl: env.publicBaseUrl } : null;
 
-    const result = await createTelegramOrder(db, { brand: bot.brand, customer, requestId: parsed.data.requestId, lines: parsed.data.items, note: parsed.data.note });
-    if (result.status === "duplicate") return res.json({ ok: true, orderId: result.orderId, duplicate: true });
-    if (result.status === "rejected") {
-      // Sohbete de bilgi düşer: müşteri Mini App'i kapatınca ne olduğunu orada görür
-      if (result.reason === "phone" && ctx) await say(ctx, customer, "Siparişinizi alabilmemiz için aşağıdaki düğmeyle telefon numaranızı paylaşın, sonra menüden tekrar deneyin.", SHARE_PHONE);
-      if (result.reason === "closed") void sendClosedNotice(db, gateway, bot.brand, customer, new Date(), "telegram");
-      if (result.reason === "minBasket") void sendMinBasketNotice(db, gateway, bot.brand, customer, result.totalKurus ?? 0, result.minKurus ?? 0, "telegram");
-      return res.status(409).json({ code: result.reason, error: result.message, minKurus: result.minKurus });
-    }
+    const placed = await placeCart(db, gateway, { brand: bot.brand, customer, channel: "telegram", requestId: parsed.data.requestId, lines: parsed.data.items, note: parsed.data.note });
+    // Telefon yoksa sohbete de bilgi düşer: müşteri Mini App'i kapatınca ne olduğunu orada görür
+    if (placed.result.status === "rejected" && placed.result.reason === "phone" && ctx) await say(ctx, customer, "Siparişinizi alabilmemiz için aşağıdaki düğmeyle telefon numaranızı paylaşın, sonra menüden tekrar deneyin.", SHARE_PHONE);
+    res.status(placed.status).json(placed.body);
+  });
 
-    logger.info({ orderId: result.order.id, brand: bot.brand.code, toplamKurus: result.order.totalKurus }, "Telegram siparişi kaydedildi");
-    res.json({ ok: true, orderId: result.order.id });
-    // Sipariş akışı sohbette sürer: (açılış öncesi notu) → açık siparişe ekleme sorusu ya da KVKK/ödeme sorusu
-    void sendPreorderNoticeIfNeeded(db, gateway, result.order.id).then(() => offerMergeOrStart(db, gateway, result.order.id));
+  // ---- Ödeme sayfası (WhatsApp web sayfasıyla aynı): KVKK onayı, ödeme şekli, adres; sonra (varsa) kupon/puan ----
+  const authBody = z.object({ brand: z.string().min(1).max(40), initData: z.string().min(10).max(4096) });
+  mountCheckout(router, db, gateway, async (req) => {
+    if (!allowed(`ip:${req.ip ?? "?"}`, MAX_REQUESTS_PER_IP)) return { ok: false, status: 429, body: { error: "Çok fazla deneme. Lütfen biraz sonra tekrar deneyin." } };
+    const a = authBody.safeParse(req.body ?? {});
+    if (!a.success) return { ok: false, status: 400, body: { code: "invalid", error: "Bilgiler okunamadı." } };
+    const bot = await botOf(a.data.brand);
+    if (!bot) return { ok: false, status: 404, body: { code: "invalid", error: "Bu marka için Telegram siparişi alınmıyor." } };
+    const v = validateInitData(a.data.initData, bot.token);
+    if (!v.ok) return { ok: false, status: 401, body: { code: "auth", error: "Telegram oturumu doğrulanamadı. Menüyü kapatıp botun menü düğmesinden yeniden açın." } };
+    if (!allowed(`user:${bot.brand.code}:${v.user.id}`, MAX_ORDERS_PER_USER * 4)) return { ok: false, status: 429, body: { code: "rate", error: "Çok fazla deneme. Lütfen biraz sonra tekrar deneyin." } };
+    const customer = await db.customer.findUnique({ where: { tgId: String(v.user.id) } });
+    if (!customer) return { ok: false, status: 409, body: { code: "state", error: "Sipariş bulunamadı. Menüden yeniden deneyin." } };
+    return { ok: true, customerId: customer.id };
   });
 
   return router;
